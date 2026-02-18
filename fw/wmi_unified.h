@@ -373,6 +373,7 @@ typedef enum {
     WMI_GRP_TDMA,           /* 0x4c TDMA */
     WMI_GRP_MANUAL_UL_TRIG, /* 0x4d Manual UL OFDMA Trigger */
     WMI_GRP_ENERGY_MGMT,    /* 0x4e energy management */
+    WMI_GRP_SMD,            /* 0x4f SMD Roaming */
 } WMI_GRP_ID;
 
 #define WMI_CMD_GRP_START_ID(grp_id) (((grp_id) << 12) | 0x1)
@@ -409,6 +410,10 @@ typedef enum {
     WMI_SCAN_ADAPTIVE_DWELL_CONFIG_CMDID,
     /** Only applicable to DBS capable product */
     WMI_SET_SCAN_DBS_DUTY_CYCLE_CMDID,
+    /** enable/disable any scan request **/
+    WMI_SCAN_SUPPRESS_CMDID,
+    /** get scan stats**/
+    WMI_GET_SCAN_STATS_CMDID,
 
     /* PDEV(physical device) specific commands */
     /** set regulatorty ctl id used by FW to determine the exact ctl power limits */
@@ -623,6 +628,8 @@ typedef enum {
      * that are applicable for critical update.
      */
     WMI_PDEV_UHR_CU_CMDID,
+    /** WMI cmd used to enable/disable and get power and data path stats */
+    WMI_PDEV_POWER_DATAPATH_STATS_CMDID,
 
     /* VDEV (virtual device) specific commands */
     /** vdev create */
@@ -901,8 +908,8 @@ typedef enum {
     /** Customize MCS range for specific tid */
     WMI_PEER_TID_RATE_CUSTOM_CMDID,
 
-    /** Peer NPCA CAP Command **/
-    WMI_PEER_NPCA_CAP_CMDID,
+    /** Peer UHR Mode Update Command **/
+    WMI_PEER_UHR_MODE_UPDATE_CMDID,
 
     /* WMI_PEER_ASSOC_V2_CMDID: extended alternative for WMI_PEER_ASSOC_CMDID */
     WMI_PEER_ASSOC_V2_CMDID,
@@ -1537,6 +1544,22 @@ typedef enum {
     WMI_NAN_CONFIG_CMDID,
     /** Command to disable NAN mode */
     WMI_NAN_DISABLE_CMDID,
+    /**
+     * Command to indicate our committed local discovery schedule
+     * (pre NAN datapath/ranging setup etc.) which FW needs to follow.
+     */
+    WMI_NAN_LOCAL_SCHEDULE_CMDID,
+    /**
+     * Command to indicate negotiated committed schedule which FW
+     * has to follow with a given peer.
+     */
+    WMI_NAN_PEER_SCHEDULE_CMDID,
+    /**
+     * Command to indicate negotiated rate control parameters with a
+     * given peer (during NAN datapath/ranging setup or schedule
+     * negotiation etc.).
+     */
+    WMI_NAN_PEER_PARAMS_CMDID,
 
 
     /** Modem power state command */
@@ -1628,6 +1651,8 @@ typedef enum {
      * and specifiy packets of interest for classification.
      */
     WMI_SOC_TX_PACKET_CUSTOM_CLASSIFY_CMDID,
+    /** WMI cmd to get the concurrency info for all vdevs within the target */
+    WMI_SOC_GET_CONC_INFO_CMDID,
 
     /* packet filter commands */
     WMI_PACKET_FILTER_CONFIG_CMDID = WMI_CMD_GRP_START_ID(WMI_GRP_PKT_FILTER),
@@ -1812,6 +1837,14 @@ typedef enum {
     WMI_ENERGY_MGMT_PUO_CONFIG_CMDID,
     /** WMI cmd used to control ECO mode config */
     WMI_ENERGY_MGMT_ECO_MODE_CONFIG_CMDID,
+
+    /** WMI cmd used to set the SMD Roam config */
+    WMI_SMD_ROAM_CONFIG_CMDID = WMI_CMD_GRP_START_ID(WMI_GRP_SMD),
+    /**
+     * WMI cmd used to set up the peer on the target AP during Prep Phase
+     * (Combine PeerCreate,Assoc, Key Install)
+     */
+    WMI_SMD_ROAM_PEER_UNIFIED_SETUP_CMDID,
 } WMI_CMD_ID;
 
 typedef enum {
@@ -1858,6 +1891,9 @@ typedef enum {
 
     /** Spectral scan capabilities advertisement */
     WMI_SPECTRAL_CAPABILITIES_EVENTID,
+
+    /** Send scan stats to HOST */
+    WMI_GET_SCAN_STATS_RESP_EVENTID,
 
 
     /* PDEV specific events */
@@ -2023,6 +2059,10 @@ typedef enum {
     /* WMI event for the UHR critical Update */
     WMI_PDEV_UHR_CU_EVENTID, /* 53 */
 
+    /**
+     * WMI Event to send power and data path stats info to Host
+     */
+    WMI_PDEV_POWER_DATAPATH_STATS_EVENTID, /* 54 */
 
 
     /***
@@ -2606,6 +2646,12 @@ typedef enum {
     WMI_NAN_DISABLE_CNF_EVENTID,
     /** Event notifying FW triggered NAN disable indication */
     WMI_NAN_DISABLE_IND_EVENTID,
+    /** Confirmation event to NAN local schedule command */
+    WMI_NAN_LOCAL_SCHEDULE_CNF_EVENTID,
+    /** Confirmation event to NAN peer schedule command */
+    WMI_NAN_PEER_SCHEDULE_CNF_EVENTID,
+    /* Confirmation event that FW has received WMI_NAN_PEER_PARAMS_CMDID */
+    WMI_NAN_PEER_PARAMS_CNF_EVENTID,
 
     /* Coex Event */
     WMI_COEX_REPORT_ANTENNA_ISOLATION_EVENTID = WMI_EVT_GRP_START_ID(WMI_GRP_COEX),
@@ -2654,6 +2700,8 @@ typedef enum {
     WMI_SOC_SET_HW_MODE_RESP_EVENTID = WMI_EVT_GRP_START_ID(WMI_GRP_SOC),
     WMI_SOC_HW_MODE_TRANSITION_EVENTID,
     WMI_SOC_SET_DUAL_MAC_CONFIG_RESP_EVENTID,
+    /* Event to share the concurrency info to HOST */
+    WMI_SOC_GET_CONC_INFO_RESP_EVENTID,
 
     /** Motion Aided WiFi Connectivity (MAWC) events */
     WMI_MAWC_ENABLE_SENSOR_EVENTID = WMI_EVT_GRP_START_ID(WMI_GRP_MAWC),
@@ -2771,6 +2819,14 @@ typedef enum {
      * WMI Event to send Manual UL OFDMA Trigger frame RX PPDU info to Host
      */
     WMI_MANUAL_UL_OFDMA_TRIG_RX_PEER_USERINFO_EVENTID,
+
+    /* WMI event used during SMD Roaming */
+    WMI_SMD_ROAM_CONFIG_EVENTID = WMI_EVT_GRP_START_ID(WMI_GRP_SMD),
+    /*
+     * WMI event to indicate the status of the SMD_ROAM_PEER_UNIFIED_SETUP_CMD
+     * used during SMD Roaming
+     */
+    WMI_SMD_ROAM_PEER_UNIFIED_SETUP_COMPLETE_EVENTID,
 } WMI_EVT_ID;
 
 /* defines for OEM message sub-types */
@@ -3148,7 +3204,7 @@ typedef struct _wmi_ppe_threshold {
 #define WMI_MAX_EHTCAP_PHY_SIZE  3
 
 #define WMI_MAX_UHRCAP_MAC_SIZE  4
-#define WMI_MAX_UHRCAP_PHY_SIZE  3
+#define WMI_MAX_UHRCAP_PHY_SIZE  8 /* as per spec recommendation */
 
 /*
  * 0 – index indicated EHT-MCS map for 20Mhz only sta (4 bytes valid)
@@ -3734,6 +3790,10 @@ typedef struct {
 #define WMI_TARGET_CAP_TOTAL_ML_LINKS_NUM_SET(target_cap_flags, value) \
     WMI_SET_BITS(target_cap_flags, 23, 3, value)
 
+#define WMI_TARGET_CAP_FLAGS_RX_PEER_METADATA_VERSION_EXTENSION_GET(target_cap_flags) \
+    WMI_GET_BITS(target_cap_flags, 26, 3)
+#define WMI_TARGET_CAP_FLAGS_RX_PEER_METADATA_VERSION_EXTENSION_SET(target_cap_flags, value) \
+    WMI_SET_BITS(target_cap_flags, 26, 3, value)
 
 /*
  * wmi_htt_msdu_idx_to_htt_msdu_qtype GET/SET APIs
@@ -3846,6 +3906,22 @@ typedef enum {
 #define WMI_SUPPORTED_WIFI_8_CERTIFIED_GENERATION_SET(wifi_generations, value) \
         WMI_SET_BITS(wifi_generations, 4, 1, value)
 
+/* Begin SAM related capabilities */
+#define WMI_CAP_EXT2_SAM_NUM_SUPPORTED_PEER_GET(sam_capability_1) \
+    WMI_GET_BITS(sam_capability_1, 0, 12)
+#define WMI_CAP_EXT2_SAM_NUM_SUPPORTED_PEER_SET(sam_capability_1, value) \
+    WMI_SET_BITS(sam_capability_1, 0, 12, value)
+
+#define WMI_CAP_EXT2_SAM_NUM_SUPPORTED_MSDUQ_GET(sam_capability_1) \
+    WMI_GET_BITS(sam_capability_1, 12, 13)
+#define WMI_CAP_EXT2_SAM_NUM_SUPPORTED_MSDUQ_SET(sam_capability_1, value) \
+    WMI_SET_BITS(sam_capability_1, 12, 13, value)
+
+#define WMI_CAP_EXT2_SAM_NUM_SUPPORTED_MPDUQ_GET(sam_capability_2) \
+    WMI_GET_BITS(sam_capability_2, 0, 12)
+#define WMI_CAP_EXT2_SAM_NUM_SUPPORTED_MPDUQ_SET(sam_capability_2, value) \
+    WMI_SET_BITS(sam_capability_2, 0, 12, value)
+/* End SAM related capabilities */
 
 typedef struct {
     A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_service_ready_ext2_event_fixed_param.*/
@@ -3936,7 +4012,8 @@ typedef struct {
      * Bits 19:17 - max number of ML STA BSS supported, range [0-7]
      * Bits 22:20 - max number of ML SAP BSS supported, range [0-7]
      * Bits 25:23 - total number of ML links supported, range [0-7]
-     * Bits 31:26 - Reserved
+     * Bits 28:27 - extended rx peer metadata version capabilities
+     * Bits 31:29 - Reserved
      */
     A_UINT32 target_cap_flags;
 
@@ -4026,6 +4103,38 @@ typedef struct {
      * at least 1 set bit.
      */
     A_UINT32 supported_wifi_certified_generations;
+
+    /*
+     * max number of CFR filter groups supported by FW.
+     */
+    A_UINT32 max_cfr_filter_groups_supp;
+
+    /*
+     * The maximum number of supported SAM Peer/MSDUQ/MPDUQ elements. This does
+     * NOT indicate the support limits for the HW, but rather the FW limit.
+     * Some FW targets may not support the maximum HW capability.
+     *
+     * When the host allocates the associated SAM data structure, it should do
+     * so with IDs strictly less than the limit indicated below. For example if
+     * only 64 SAM Peers are supported by a target, then only SAM Peer IDs 0-63
+     * should be utilized.
+     *
+     * If a target does not support utilizing SAM, all of these SAM
+     * configuration values will be 0.
+     */
+    union {
+        struct {
+            A_UINT32 num_supported_sam_peer  : 12; /* bits  0:11 */
+            A_UINT32 num_supported_sam_msduq : 13; /* bits 12:24 */
+            A_UINT32 sam_reserved_1          :  7; /* bits 25:31 */
+            A_UINT32 num_supported_sam_mpduq : 12; /* bits  0:11 */
+            A_UINT32 sam_reserved_2          : 20; /* bits 12:31 */
+        };
+        struct {
+            A_UINT32 sam_capability_1;
+            A_UINT32 sam_capability_2;
+        };
+    };
 
     /* Followed by next TLVs:
      *     WMI_DMA_RING_CAPABILITIES          dma_ring_caps[];
@@ -5020,8 +5129,11 @@ typedef struct {
      *      1 -> enable the feature
      *     Refer to below WMI_RSRC_CFG_FLAGS2_RECV_BCN_STATS_ENABLED_GET/SET
      *     macros.
+     *  Bits 28:26 - extension bits for specifing the format version of the
+     *     rx peer metadata the target needs to use (to cover versions V2 and
+     *     beyond).
      *
-     *  Bits 31:26 - Reserved
+     *  Bits 31:29 - Reserved
      */
     A_UINT32 flags2;
     /** @brief host_service_flags - can be used by Host to indicate
@@ -5660,6 +5772,10 @@ typedef struct {
 #define WMI_RSRC_CFG_FLAGS2_RECV_BCN_STATS_ENABLED_SET(flags2, value) \
     WMI_SET_BITS(flags2, 25, 1, value)
 
+#define WMI_RSRC_CFG_FLAGS2_RX_PEER_METADATA_EXTENSION_GET(flags2) \
+    WMI_GET_BITS(flags2, 26, 3)
+#define WMI_RSRC_CFG_FLAGS2_RX_PEER_METADATA_EXTENSION_SET(flags2, value) \
+    WMI_SET_BITS(flags2, 26, 3, value)
 
 #define WMI_RSRC_CFG_HOST_SERVICE_FLAG_NAN_IFACE_SUPPORT_GET(host_service_flags) \
     WMI_GET_BITS(host_service_flags, 0, 1)
@@ -6991,6 +7107,37 @@ typedef struct {
     A_UINT32 flags;
 } wmi_scan_event_fixed_param;
 
+typedef struct {
+    A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_scan_suppress_cmd_fixed_param */
+
+    /** suppress_scan:
+     * set to 0: to enable scan
+     * set to 1: to suppress scan
+     */
+    A_UINT32 suppress_scan;
+    /** Scan client id, refer to enum WMI_SCAN_CLIENT_ID */
+    A_UINT32 scan_client_id;
+} wmi_scan_suppress_cmd_fixed_param;
+
+typedef struct {
+    A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_get_scan_stats_cmd_fixed_param */
+
+    /** Scan client id, refer to enum WMI_SCAN_CLIENT_ID */
+    A_UINT32 scan_client_id;
+} wmi_get_scan_stats_cmd_fixed_param;
+
+typedef struct {
+    A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_scan_stats_rsp_fixed_param */
+
+    /** Scan client id, refer to enum WMI_SCAN_CLIENT_ID */
+    A_UINT32 scan_client_id;
+    /** scan_count:
+     * Total number of scans triggered/started for a given scan_clnt_id
+     * which is requested by scan stats command
+     */
+    A_UINT32 scan_count;
+} wmi_get_scan_stats_resp_fixed_param;
+
 /* WMI Diag event */
 typedef struct {
     A_UINT32 tlv_header; /* TLV tag and len; tag is WMITLV_TAG_STRUC_wmi_diag_event_fixed_param */
@@ -7949,6 +8096,9 @@ typedef struct {
 #define WMI_TX_SEND_FLAG_SET_P2P_FRAME_ON_STA_VDEV 0x00000008
 #define WMI_TX_SEND_FLAG_SET_P2P_FRAME_ON_STA_VDEV_GET(tx_flags) WMI_GET_BITS(tx_flags, 3, 1)
 #define WMI_TX_SEND_FLAG_SET_P2P_FRAME_ON_STA_VDEV_SET(tx_flags, value) WMI_SET_BITS(tx_flags, 3, 1, value)
+#define WMI_TX_SEND_FLAG_SET_SMD_HIGH_PRIORITY_FRAME 0x00000010
+#define WMI_TX_SEND_FLAG_SET_SMD_HIGH_PRIORITY_FRAME_GET(tx_flags) WMI_GET_BITS(tx_flags, 4, 1)
+#define WMI_TX_SEND_FLAG_SET_SMD_HIGH_PRIORITY_FRAME_SET(tx_flags, value) WMI_SET_BITS(tx_flags, 4, 1, value)
 
 typedef struct {
     A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_tx_send_params */
@@ -8293,6 +8443,45 @@ typedef struct {
     /** TRUE for scan start and flase for scan end */
     A_UINT32 scan_start;
 } wmi_pdev_scan_cmd;
+
+
+typedef struct {
+    A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_soc_get_conc_info_cmd_fixed_param */
+} wmi_soc_get_conc_info_cmd_fixed_param;
+
+typedef struct {
+    A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_conc_info */
+
+    A_UINT32     vdev_id;
+    A_UINT32     type; /* interface type : WMI_VDEV_MODE */
+    wmi_mac_addr bssid;
+    A_UINT32     freq; /* in MHz*/
+    /* rssi value (in dBm) valid for STA vdev, for other INVALID_RSSI */
+    A_INT32      rssi;
+} wmi_conc_info;
+
+typedef enum {
+    WMI_VDEV_MODE_STA      = 0,
+    WMI_VDEV_MODE_SAP      = 1,
+    WMI_VDEV_MODE_MLO_STA  = 2,
+    WMI_VDEV_MODE_MLO_SAP  = 3,
+    WMI_VDEV_MODE_P2P_CLI  = 4,
+    WMI_VDEV_MODE_P2P_GO   = 5,
+    WMI_VDEV_MODE_NAN      = 6,
+    WMI_VDEV_MODE_NDI      = 7,
+
+    WMI_VDEV_MODE_MAX
+} WMI_VDEV_MODE;
+
+typedef struct {
+    A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_soc_get_conc_info_resp_fixed_param */
+
+    /*
+     * Following this fixed_param TLV is a variable-length TLV array:
+     * wmi_conc_info conc_info_list[];
+     */
+} wmi_soc_get_conc_info_resp_fixed_param;
+
 
 /* WMI support for setting ratemask in target */
 
@@ -15817,6 +16006,11 @@ typedef struct {
      * (end of packet)
      */
     A_UINT32 rx_other_11ax_msdu_cnt;
+    /* pending_mpdu_msdus:
+     * count of the pending MPDUs + MSDUs for all TIDs within all peers
+     * for all the vdev under the specified pdev
+     */
+    A_UINT32 pending_mpdu_msdus;
 } wmi_pdev_extd_stats;
 
 /**
@@ -15981,11 +16175,6 @@ typedef struct {
      * Includes rx_time but not tx_time.
      */
     A_UINT32 cca_time;
-    /* pending_mpdu_msdus:
-     * count of the pending mpdu + msdus for all tids within all peers
-     * for the specified vdev
-     */
-    A_UINT32 pending_mpdu_msdus;
 } wmi_vdev_extd_stats;
 
 /**
@@ -17574,6 +17763,33 @@ typedef struct {
 
 #define WMI_SCAN_MODE_VDEV_FLAG_ENABLED(flag)        ((flag & VDEV_FLAGS_SCAN_MODE_VAP) ? 1 : 0)
 
+
+#define WMI_VDEV_START_SMD_FLAGS_GET_ROAM_ENABLED(mlo_flags)              WMI_GET_BITS(mlo_flags, 0, 1)
+#define WMI_VDEV_START_SMD_FLAGS_SET_ROAM_ENABLED(mlo_flags, value)       WMI_SET_BITS(mlo_flags, 0, 1, value)
+#define WMI_VDEV_START_SMD_FLAGS_GET_DL_DATA_FORWARDING(mlo_flags)        WMI_GET_BITS(mlo_flags, 1, 1)
+#define WMI_VDEV_START_SMD_FLAGS_SET_DL_DATA_FORWARDING(mlo_flags, value) WMI_SET_BITS(mlo_flags, 1, 1, value)
+#define WMI_VDEV_START_SMD_FLAGS_GET_UL_DATA_FORWARDING(mlo_flags)        WMI_GET_BITS(mlo_flags, 2, 1)
+#define WMI_VDEV_START_SMD_FLAGS_SET_UL_DATA_FORWARDING(mlo_flags, value) WMI_SET_BITS(mlo_flags, 2, 1, value)
+#define WMI_VDEV_START_SMD_FLAGS_GET_PTK_MODE(mlo_flags)                  WMI_GET_BITS(mlo_flags, 3, 1)
+#define WMI_VDEV_START_SMD_FLAGS_SET_PTK_MODE(mlo_flags, value)           WMI_SET_BITS(mlo_flags, 3, 1, value)
+
+typedef struct {
+    A_UINT32 tlv_header; /** TLV tag and len;tag equals WMITLV_TAG_STRUC_wmi_vdev_start_smd_params*/
+    /** MLD MAC address */
+    wmi_mac_addr smd_macaddr;
+    union {
+        struct {
+            A_UINT32 roam_enabled       :1,
+                     dl_data_forwarding :1,
+                     ul_data_forwarding :1,
+                     ptk_mode           :1,
+                     reserved           :28;
+        };
+        A_UINT32 smd_flags;
+    };
+} wmi_vdev_start_smd_params;
+
+
 typedef struct {
     A_UINT32 tlv_header; /** TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_vdev_create_cmd_fixed_param */
     /** unique id identifying the VDEV, generated by the caller */
@@ -18641,6 +18857,7 @@ typedef struct {
  *         optional TLV for dbw_chan
  *     wmi_dbw_chan_info dbw_chan_info
  *         optional TLV used for dbw_chan_info
+ *     wmi_vdev_start_smd_params smd_params;
  */
 } wmi_vdev_start_request_cmd_fixed_param;
 
@@ -20032,6 +20249,20 @@ typedef enum {
 
     /* Use BTWT ID0 for this vdev */
     WMI_VDEV_PARAM_USE_BTWT_ID0,                          /* 0xD0 */
+
+    /*
+     * Enable or disable UHR ELR capability in Auto rate and
+     * Fixed rate UHR data packet transmissions.
+     * Enable or disable Enhanced Long range
+     * valid values: 0 - Disable ELR, 1 - Enable ELR.
+     */
+    WMI_VDEV_PARAM_UHR_ELR,                               /* 0xD1 */
+
+    /*
+     * Enable or disable Non-data UHR Enhanced Long Range
+     * valid values: 0 - Disable ELR, 1 - Enable ELR.
+     */
+    WMI_VDEV_PARAM_NON_DATA_UHR_ELR,                      /* 0xD2 */
 
 
     /*=== ADD NEW VDEV PARAM TYPES ABOVE THIS LINE ===
@@ -22406,6 +22637,8 @@ typedef struct {
 #define WMI_PEER_EXT_PROTECTED_TWT      0x00000040 /* Protected TWT operation Support field in Extended RSN Capabilities element */
 #define WMI_PEER_EXT_UHR                0x00000080 /* UHR enabled */
 #define WMI_PEER_EXT_F_CRIT_PROTO_HINT_ENABLED 0x40000000
+#define WMI_PEER_EXT_SMD_ASSOC          0x80000000
+
 
 /**
  * Peer rate capabilities.
@@ -22724,6 +22957,13 @@ typedef struct {
     A_UINT32 cfp_padding_delay;
 } wmi_peer_assoc_cfp_params; /* cfp -> control frame protection */
 
+#define WMI_PEER_ASSOC_SMD_FLAGS_GET_ROAM_ENABLED(mlo_flags)              WMI_GET_BITS(mlo_flags, 0, 1)
+#define WMI_PEER_ASSOC_SMD_FLAGS_SET_ROAM_ENABLED(mlo_flags, value)       WMI_SET_BITS(mlo_flags, 0, 1, value)
+#define WMI_PEER_ASSOC_SMD_FLAGS_GET_DL_DATA_FORWARDING(mlo_flags)        WMI_GET_BITS(mlo_flags, 1, 1)
+#define WMI_PEER_ASSOC_SMD_FLAGS_SET_DL_DATA_FORWARDING(mlo_flags, value) WMI_SET_BITS(mlo_flags, 1, 1, value)
+#define WMI_PEER_ASSOC_SMD_FLAGS_GET_UL_DATA_FORWARDING(mlo_flags)        WMI_GET_BITS(mlo_flags, 2, 1)
+#define WMI_PEER_ASSOC_SMD_FLAGS_SET_UL_DATA_FORWARDING(mlo_flags, value) WMI_SET_BITS(mlo_flags, 2, 1, value)
+
 /* This TLV structure used to pass smd Parameters on peer assoc */
 typedef struct {
     A_UINT32 tlv_header; /** TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_peer_assoc_smd_params */
@@ -22731,6 +22971,15 @@ typedef struct {
     wmi_mac_addr smd_identifier;
     /** SMD capabilities defined in 802.11BN-SMD Information element */
     A_UINT32 smd_capabilities;
+    union {
+        struct {
+            A_UINT32 roam_enabled       :1,
+                     dl_data_forwarding :1,
+                     ul_data_forwarding :1,
+                     reserved           :29;
+        };
+        A_UINT32 smd_flags;
+    };
 } wmi_peer_assoc_smd_params;
 
 /*
@@ -22934,13 +23183,14 @@ typedef struct {
  *     wmi_peer_assoc_operating_mode_params <-- operating mode param that
  *         host sends to AP in peer assoc req, optional TLV
  * --- the below only apply to WMI_PEER_ASSOC_V2_CMD, not WMI_PEER_ASSOC_CMDID
- *     wmi_peer_npca_cap_params peer_npca_cap_params[]; <-- peer NPCA
+ *     wmi_peer_uhr_npca_cap_params peer_npca_cap_params[]; <-- peer NPCA
  *         capabilities, host sends NPCA peer capabilities as an optional TLV
  *     wmi_peer_create_mlo_params mlo_params[]; <-- MLO flags on peer_create
  *         Optional TLV, only present for MLO peers.
  *         If the peer is non-MLO, the array length should be 0.
  *         Only mlo_enable flag required by MCC to decide MAC address
  *         to be used.
+ *     wmi_peer_assoc_smd_params peer_assoc_smd_params;
  */
 } wmi_peer_assoc_complete_cmd_fixed_param;
 
@@ -22957,55 +23207,50 @@ typedef struct {
 #define WMI_PEER_ASSOC_COMPLETE_CMD_FLAG_PEER_CCK_TX_SUPPORT_5GHZ_SET(flags, value) WMI_SET_BITS(flags, 3, 1, value)
 
 typedef struct {
-    A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_peer_npca_cap_params*/
+    A_UINT32 tlv_header;
     A_UINT32 sw_peer_id;
     /*
      * flags
-     * Bit0    :   NPCA Enabled/Disabled
-     *             WMI_NPCA_AP_CAP_ENABLED_GET / WMI_NPCA_AP_CAP_ENABLED_SET
+     * Bit 0    :   NPCA Cap supported/Not supported
+     *              WMI_NPCA_PEER_CAP_SUPPORTED_GET / _SET
      *
-     * Bit1-3  :   NPCA Types
-     *             0:   Type1 - Two STF detectors
-     *             1:   Type2 - One STF detector
-     *             2-7: reserved for future purpose
-     *             WMI_NPCA_AP_CAP_TYPE_GET / WMI_NPCA_AP_CAP_TYPE_SET
+     * Bit 1    :   NPCA Enabled / Disabled
+     *              WMI_NPCA_PEER_CAP_ENABLED_GET / _SET
      *
-     * Bit4-9  :   NPCA Switch Delay
-     *             The time needed by an NPCA STA to switch from the
-     *             BSS primary channel to the NPCA primary channel,
-     *             in units of 4 us.
-     *             WMI_NPCA_AP_CAP_SWT_DELAY_GET / _SET
+     * Bit 2-7  :   NPCA Switch Delay
+     *              The time needed by an NPCA STA to switch from the
+     *              BSS primary channel to the NPCA primary channel,
+     *              in units of 4 us.
+     *              WMI_NPCA_PEER_CAP_SWT_DELAY_GET / _SET
      *
-     * Bit10:15:   NPCA Switch Back Delay
-     *             The time needed by an NPCA STA to switch from the
-     *             NPCA primary channel to the BSS primary channel,
-     *             in units of 4 us.
-     *             WMI_NPCA_AP_CAP_SWTB_DELAY_GET / _SET
+     * Bit 8:13 :   NPCA Switch Back Delay
+     *              The time needed by an NPCA STA to switch from the
+     *              NPCA primary channel to the BSS primary channel,
+     *              in units of 4 us.
+     *              WMI_NPCA_PEER_CAP_SWTB_DELAY_GET / _SET
      *
-     * Bit16:31:   Reserved
-    */
+     * Bit 14:31:   Reserved
+     */
     A_UINT32 npca_cap;
-} wmi_peer_npca_cap_params;
+} wmi_peer_uhr_npca_cap_params;
 
-#define WMI_NPCA_PEER_CAP_ENABLED_GET(_var)          WMI_GET_BITS(_var, 0, 1)
-#define WMI_NPCA_PEER_CAP_ENABLED_SET(_var, _val)    WMI_SET_BITS(_var, 0, 1, _val)
-
-#define WMI_NPCA_PEER_CAP_TYPE_GET(_var)             WMI_GET_BITS(_var, 1, 3)
-#define WMI_NPCA_PEER_CAP_TYPE_SET(_var, _val)       WMI_SET_BITS(_var, 1, 3, _val)
-
-#define WMI_NPCA_PEER_CAP_SWT_DELAY_GET(_var)        WMI_GET_BITS(_var, 4, 6)
-#define WMI_NPCA_PEER_CAP_SWT_DELAY_SET(_var, _val)  WMI_SET_BITS(_var, 4, 6, _val)
-
-#define WMI_NPCA_PEER_CAP_SWTB_DELAY_GET(_var)       WMI_GET_BITS(_var, 10, 6)
-#define WMI_NPCA_PEER_CAP_SWTB_DELAY_SET(_var, _val) WMI_SET_BITS(_var, 10, 6, _val)
+#define WMI_NPCA_PEER_CAP_SUPPORTED_GET(_var)           WMI_GET_BITS(_var, 0, 1)
+#define WMI_NPCA_PEER_CAP_SUPPORTED_SET(_var, _val)     WMI_SET_BITS(_var, 0, 1, _val)
+#define WMI_NPCA_PEER_CAP_ENABLED_GET(_var)             WMI_GET_BITS(_var, 1, 1)
+#define WMI_NPCA_PEER_CAP_ENABLED_SET(_var, _val)       WMI_SET_BITS(_var, 1, 1, _val)
+#define WMI_NPCA_PEER_CAP_SWT_DELAY_GET(_var)           WMI_GET_BITS(_var, 2, 6)
+#define WMI_NPCA_PEER_CAP_SWT_DELAY_SET(_var, _val)     WMI_SET_BITS(_var, 2, 6, _val)
+#define WMI_NPCA_PEER_CAP_SWTB_DELAY_GET(_var)          WMI_GET_BITS(_var, 8, 6)
+#define WMI_NPCA_PEER_CAP_SWTB_DELAY_SET(_var, _val)    WMI_SET_BITS(_var, 8, 6, _val)
 
 typedef struct {
-    A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_peer_npca_cap_cmd_fixed_params*/
+    A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_peer_uhr_mode_update_cmd_fixed_params */
+    A_UINT32 pdev_id;
     /*
      *  Following this structure is the TLV:
-     * struct wmi_peer_npca_cap_params peer_npca_cap_params[num_peers];
+     * struct wmi_peer_uhr_npca_cap_params peer_npca_cap_params[num_peers];
      */
-} wmi_peer_npca_cap_cmd_fixed_param;
+} wmi_peer_uhr_mode_update_cmd_fixed_param;
 
 typedef struct {
     A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_vdev_get_ap_oper_bw_cmd_fixed_param */
@@ -23598,7 +23843,10 @@ typedef struct {
  *              is set
  *  BIT 11    : Detect the missing band from BTM request when compared to
  *              roam scan results and consider them as valid candidate
- *  BIT 12-31 : Reserved
+ *  BIT 12    : Defer BTM roam scan if another roam scan is in progress.
+ *              Applicable only when BTM Disassoc imminent and BSS termination
+ *              is not set
+ *  BIT 13-31 : Reserved
  */
 #define WMI_ROAM_BTM_SET_ENABLE(flags, val)                        WMI_SET_BITS(flags, 0, 1, val)
 #define WMI_ROAM_BTM_GET_ENABLE(flags)                             WMI_GET_BITS(flags, 0, 1)
@@ -23618,6 +23866,8 @@ typedef struct {
 #define WMI_ROAM_BTM_GET_FORWARD_MBO_ASSOC_RETRY_BTM_REQUEST_TO_HOST(flags)      WMI_GET_BITS(flags, 10, 1)
 #define WMI_ROAM_BTM_SET_DETECT_CANDIDATE_FROM_MISSING_BAND_IN_BTM_REQUEST(flags, val) WMI_SET_BITS(flags, 11, 1, val)
 #define WMI_ROAM_BTM_GET_DETECT_CANDIDATE_FROM_MISSING_BAND_IN_BTM_REQUEST(flags)      WMI_GET_BITS(flags, 11, 1)
+#define WMI_ROAM_BTM_SET_DEFER_BTM_SCAN_FLAG(flags, val)           WMI_SET_BITS(flags, 12, 1, val)
+#define WMI_ROAM_BTM_GET_DEFER_BTM_SCAN_FLAG(flags)                WMI_GET_BITS(flags, 12, 1)
 
 
 /** WMI_ROAM_BTM_SET_NON_MATCHING_CNDS_ACTION definition: When BTM candidate is not matched with cache by WMI_ROAM_BTM_SET_CNDS_MATCH_CONDITION, determine what to do */
@@ -25682,6 +25932,7 @@ typedef enum event_type_e {
     WOW_P2P_NOA_EVENT,                    /* 32 + 14 */
     WOW_XGAP_EVENT,                       /* 32 + 15 */
     WOW_PAGE_FAULT_EVENT,                 /* 32 + 16 */
+    WOW_ACTION_FRAME_RECV_EVENT,          /* 32 + 17 */
 } WOW_WAKE_EVENT_TYPE;
 
 typedef enum wake_reason_e {
@@ -28156,15 +28407,14 @@ typedef struct {
      *     1 - full bandwidth need put to NOL
      *     Refer to WMI_RADAR_FLAGS_FULL_BW_NOL_GET and _SET macros
      *
-     * Bits 1-7:
+     * Bits 1-16:
      *     RADAR TYPE field (currently reserved for future use)
      *     When implemented, this field will indicate the type of
-     *     radar detected.
-     *     The meaning of the different values of this radar type field
-     *     will be specified in the future.
+     *     radar detected, and also the domain.
+     *     For example, a value of 0x4001 means domain = 4 and radar type = 1.
      *     Refer to WMI_RADAR_FLAGS_RADAR_TYPE_GET and _SET macros.
      *
-     * Bits 8-15:
+     * Bits 17-24:
      *     RADAR RSSI in dBm in the range of -128 to +127.
      *     This 8-bit value is interpreted as a twos-complement signed number
      *     (so for example, 0x80 = -128, 0x0 = 0, and 0x7f = 127).
@@ -28172,7 +28422,7 @@ typedef struct {
      *     WMI_SERVICE_RADAR_FLAGS_RSSI_DBM_SUPPORT
      *     wmi service flag is set.
      *
-     * [16:31] reserved
+     * [25:31] reserved
      */
     A_UINT32 flags;
 }  WMI_RADAR_FLAGS;
@@ -28181,9 +28431,9 @@ typedef struct {
 #define WMI_RADAR_FLAGS_FULL_BW_NOL_NUM_BITS  1
 
 #define WMI_RADAR_FLAGS_RADAR_TYPE_BITPOS     1
-#define WMI_RADAR_FLAGS_RADAR_TYPE_NUM_BITS   7
+#define WMI_RADAR_FLAGS_RADAR_TYPE_NUM_BITS   16
 
-#define WMI_RADAR_FLAGS_RSSI_DBM_BITPOS       8
+#define WMI_RADAR_FLAGS_RSSI_DBM_BITPOS       17
 #define WMI_RADAR_FLAGS_RSSI_DBM_NUM_BITS     8
 
 #define WMI_RADAR_FLAGS_FULL_BW_NOL_GET(flag) \
@@ -28212,6 +28462,157 @@ typedef struct {
     WMI_SET_BITS(flag, \
         WMI_RADAR_FLAGS_RSSI_DBM_BITPOS, \
         WMI_RADAR_FLAGS_RSSI_DBM_NUM_BITS, val)
+
+/* Bitfield layout constants */
+#define WMI_RADAR_DOMAIN_SHIFT 12
+#define WMI_RADAR_DOMAIN_MASK  0xF000
+#define WMI_RADAR_TYPE_MASK    0x0FFF
+
+/* Helper Macros */
+#define WMI_MAKE_RADAR_TYPE(domain, type) \
+    (((domain) << WMI_RADAR_DOMAIN_SHIFT) | ((type) & WMI_RADAR_TYPE_MASK))
+
+#define WMI_GET_RADAR_DOMAIN(radar_type) \
+    (((radar_type) & WMI_RADAR_DOMAIN_MASK) >> WMI_RADAR_DOMAIN_SHIFT)
+
+#define WMI_GET_RADAR_TYPE(radar_type) \
+    ((radar_type) & WMI_RADAR_TYPE_MASK)
+
+#define WMI_IS_RADAR_DOMAIN(radar_type, domain) \
+    (GET_RADAR_DOMAIN(radar_type) == (domain))
+
+/* Regulatory Domain Codes (4 bits = 0-15) */
+#define WMI_RADAR_DOMAIN_FCC        0x0    /* United States */
+#define WMI_RADAR_DOMAIN_ETSI_301   0x1    /* Europe EN 301 893 */
+#define WMI_RADAR_DOMAIN_ETSI_302   0x2    /* Europe EN 302 502 */
+#define WMI_RADAR_DOMAIN_CHINA      0x3    /* China */
+#define WMI_RADAR_DOMAIN_KOREA      0x4    /* Korea */
+#define WMI_RADAR_DOMAIN_JAPAN_W53  0x5    /* Japan W53 band */
+#define WMI_RADAR_DOMAIN_JAPAN_W56  0x6    /* Japan W56 band */
+#define WMI_RADAR_DOMAIN_JAPAN_W564 0x7    /* Japan W56.4 band */
+#define WMI_RADAR_DOMAIN_UNDEFINED  0xF    /* Undefined/Unknown */
+/* Reserved for future use: 0x8-0xE */
+
+/* Radar Type Codes within each domain (12 bits = 0-4095) */
+/* ===== FCC (United States) Radar Types ===== */
+#define WMI_DFS_RADAR_FCC_TYPE_0 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_FCC, 0x001)
+#define WMI_DFS_RADAR_FCC_TYPE_1 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_FCC, 0x002)
+#define WMI_DFS_RADAR_FCC_TYPE_2 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_FCC, 0x004)
+#define WMI_DFS_RADAR_FCC_TYPE_3 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_FCC, 0x008)
+#define WMI_DFS_RADAR_FCC_TYPE_4 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_FCC, 0x010)
+#define WMI_DFS_RADAR_FCC_TYPE_5 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_FCC, 0x020)
+#define WMI_DFS_RADAR_FCC_TYPE_6 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_FCC, 0x040)
+
+/* ===== ETSI EN 301 893 Radar Types ===== */
+#define WMI_DFS_RADAR_ETSI301_TYPE_1 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_301, 0x001)
+#define WMI_DFS_RADAR_ETSI301_TYPE_2 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_301, 0x002)
+#define WMI_DFS_RADAR_ETSI301_TYPE_3 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_301, 0x004)
+#define WMI_DFS_RADAR_ETSI301_TYPE_4 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_301, 0x008)
+#define WMI_DFS_RADAR_ETSI301_TYPE_52 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_301, 0x010)
+#define WMI_DFS_RADAR_ETSI301_TYPE_62 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_301, 0x020)
+#define WMI_DFS_RADAR_ETSI301_TYPE_1_2 \
+    /* Combined Type 1+2 */ \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_301, 0x003)
+#define WMI_DFS_RADAR_ETSI301_TYPE_1_2_6  \
+    /* Combined Type 1+2+6 */ \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_301, 0x023)
+
+/* ===== ETSI EN 302 502 Radar Types ===== */
+#define WMI_DFS_RADAR_ETSI302_TYPE_1 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_302, 0x001)
+#define WMI_DFS_RADAR_ETSI302_TYPE_2 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_302, 0x002)
+#define WMI_DFS_RADAR_ETSI302_TYPE_3 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_302, 0x004)
+#define WMI_DFS_RADAR_ETSI302_TYPE_4 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_302, 0x008)
+#define WMI_DFS_RADAR_ETSI302_TYPE_5 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_302, 0x010)
+#define WMI_DFS_RADAR_ETSI302_TYPE_6 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_302, 0x020)
+#define WMI_DFS_RADAR_ETSI302_TYPE_1_2 \
+    /* Combined Type 1+2 */ \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_ETSI_302, 0x003)
+
+/* ===== China Radar Types ===== */
+#define WMI_DFS_RADAR_CHN_TYPE_1 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_CHINA, 0x001)
+#define WMI_DFS_RADAR_CHN_TYPE_2 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_CHINA, 0x002)
+#define WMI_DFS_RADAR_CHN_TYPE_3 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_CHINA, 0x004)
+#define WMI_DFS_RADAR_CHN_TYPE_4 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_CHINA, 0x008)
+#define WMI_DFS_RADAR_CHN_TYPE_5 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_CHINA, 0x010)
+#define WMI_DFS_RADAR_CHN_TYPE_6 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_CHINA, 0x020)
+#define WMI_DFS_RADAR_CHN_TYPE_1_2 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_CHINA, 0x003) /* Combined Type 1+2 */
+#define WMI_DFS_RADAR_CHN_TYPE_1_2_6 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_CHINA, 0x023) /* Combined Type 1+2+6 */
+#define WMI_DFS_RADAR_CHN_TYPE_3_4 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_CHINA, 0x00C) /* Combined Type 3+4 */
+
+/* ===== Korea Radar Types ===== */
+#define WMI_DFS_RADAR_KOR_TYPE_1 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_KOREA, 0x001)
+#define WMI_DFS_RADAR_KOR_TYPE_2 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_KOREA, 0x002)
+#define WMI_DFS_RADAR_KOR_TYPE_3 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_KOREA, 0x004)
+#define WMI_DFS_RADAR_KOR_TYPE_4 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_KOREA, 0x008)
+
+/* ===== Japan W53 Band Radar Types ===== */
+#define WMI_DFS_RADAR_JAP_W53_FIXED_PULSE_1 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W53, 0x001)
+#define WMI_DFS_RADAR_JAP_W53_FIXED_PULSE_2 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W53, 0x002)
+#define WMI_DFS_RADAR_JAP_W53_VAR_PULSE_3 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W53, 0x004)
+#define WMI_DFS_RADAR_JAP_W53_VAR_PULSE_4 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W53, 0x008)
+
+/* ===== Japan W56 Band Radar Types ===== */
+#define WMI_DFS_RADAR_JAP_W56_FIXED_PULSE_1 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W56, 0x001)
+#define WMI_DFS_RADAR_JAP_W56_FIXED_PULSE_2 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W56, 0x002)
+#define WMI_DFS_RADAR_JAP_W56_FIXED_PULSE_3 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W56, 0x004)
+#define WMI_DFS_RADAR_JAP_W56_VAR_PULSE_4 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W56, 0x008)
+#define WMI_DFS_RADAR_JAP_W56_VAR_PULSE_5 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W56, 0x010)
+#define WMI_DFS_RADAR_JAP_W56_VAR_PULSE_6 \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W56, 0x020)
+#define WMI_DFS_RADAR_JAP_W56_CHIRP \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W56, 0x040)
+#define WMI_DFS_RADAR_JAP_W56_FIXED_PULSE_1_2 \
+    /* Combined Type 1+2 */ \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W56, 0x003)
+
+/* ===== Japan W56.4 Band Radar Types ===== */
+#define WMI_DFS_RADAR_JAP_W564_HOPPING \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_JAPAN_W564, 0x001)
+
+/* ===== Undefined/Unknown ===== */
+#define WMI_DFS_RADAR_TYPE_UNDEF \
+    WMI_MAKE_RADAR_TYPE(WMI_RADAR_DOMAIN_UNDEFINED, 0xFFF)
 
 
 typedef enum {
@@ -29213,14 +29614,18 @@ typedef enum {
    WMI_LPI_STATUS_MEDIUM_BUSY = 6,
    /** Extscan is the scan client whose scan complete event is triggered */
    WMI_LPI_STATUS_EXTSCAN_CYCLE_AND_SCAN_REQ_COMPLETED = 7,
-} wmi_lpi_staus;
+   /** LPI scan is suspended*/
+   WMI_LPI_STATUS_SCAN_SUSPENDED = 8,
+} wmi_lpi_status;
+/* preserve old name (with typo) as alias for corrected name */
+typedef wmi_lpi_status wmi_lpi_staus;
 
 typedef struct
 {
-    A_UINT32      tlv_header;
-    wmi_lpi_staus status;
+    A_UINT32       tlv_header;
+    wmi_lpi_status status;
     /** Scan requestor ID */
-    A_UINT32      scan_req_id;
+    A_UINT32       scan_req_id;
 }  wmi_lpi_status_event_fixed_param;
 
 typedef struct
@@ -30611,6 +31016,108 @@ typedef struct {
     A_UINT32 vdev_id; /* Virtual device ID used for NAN operations */
 } wmi_nan_disable_cmd_fixed_param;
 
+#define WMI_NAN_SCHED_NOT_AVAIL_SLOT 0xFF
+
+typedef struct {
+    A_UINT32 tlv_header; /** TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_nan_channel */
+
+    A_UINT32 chan_freq; /* in MHz */
+    A_UINT32 center_freq1; /* Center frequency 1 in MHz */
+    A_UINT32 center_freq2; /* Center frequency 2 in MHz */
+    /* Channel bandwidth. Possible values are wmi_channel_width */
+    A_UINT32 chan_width;
+    A_UINT32 rx_nss; /* advertised RX NSS */
+    /* chan_entry_fields:
+     * opaque 6-byte bytestream (with a 2-byte alignment suffix)
+     * The host must manually byteswap these bytes within each 4-byte word
+     * if the host's endianness doesn’t match the target’s, to ensure the
+     * network byte order is maintained.
+     */
+    A_UINT8 chan_entry_fields[8];
+} wmi_nan_channel;
+
+typedef struct {
+    A_UINT32 tlv_header; /** TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_nan_local_schedule_cmd_fixed_param */
+
+    A_UINT32 vdev_id; /* Virtual device ID used for NAN operations (NMI vdev) */
+    /** schedule_chan_bitmap_len:
+     * number of valid bytes (i.e. excluding final alignment-padding)
+     * in the TLV nan_schedule_chan_bitmap[]
+     */
+    A_UINT32 schedule_chan_bitmap_len;
+/*
+ * TLVs following this structure:
+ *
+ * A_UINT8 nan_schedule_chan_bitmap[];
+ *     A mapping of time slots to channel indexes in the schedule's
+ *     committed_channel_list. Each slot lasts 16TUs.
+ *     An unscheduled slot will be set to WMI_NAN_SCHED_NOT_AVAIL_SLOT.
+ * wmi_nan_channel committed_nan_channel_list[];
+ */
+} wmi_nan_local_schedule_cmd_fixed_param;
+
+typedef struct {
+    A_UINT32 tlv_header; /** TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_nan_peer_schedule_cmd_fixed_param */
+
+    A_UINT32 vdev_id; /* Virtual device ID used for NAN operations (NMI vdev) */
+    wmi_mac_addr peer_nmi_addr;
+    /** schedule_chan_bitmap_len:
+     * number of valid bytes (i.e. excluding final alignment-padding)
+     * in the TLV nan_schedule_chan_bitmap[]
+     */
+    A_UINT32 schedule_chan_bitmap_len;
+    A_UINT32 peer_committed_dw;
+    A_UINT32 peer_max_chan_switch;
+/*
+ * TLVs following this structure:
+ *
+ * A_UINT8 nan_schedule_chan_bitmap[]:
+ *     A mapping of time slots to channel indexes in the schedule's
+ *     committed_channel_list. Each slot lasts 16TUs.
+ *     An unscheduled slot will be set to WMI_NAN_SCHED_NOT_AVAIL_SLOT.
+ * wmi_nan_channel committed_nan_channel_list[];
+ */
+} wmi_nan_peer_schedule_cmd_fixed_param;
+
+typedef enum {
+    WMI_NAN_PEER_FLAG_PMF           = 0x01,
+    WMI_NAN_PEER_FLAG_AUTHENTICATED = 0x02,
+    WMI_NAN_PEER_FLAG_ASSOCIATED    = 0x04,
+    WMI_NAN_PEER_FLAG_AUTHORIZED    = 0x08,
+} WMI_NAN_PEER_PARAMS_FLAGS;
+
+typedef struct {
+    A_UINT32 tlv_header; /** TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_nan_peer_params_cmd_fixed_param */
+
+    /* Virtual device ID used for NAN operations (either NMI or NDI VDEV) */
+    A_UINT32 vdev_id;
+    /** peer NMI MAC address */
+    wmi_mac_addr peer_nmi_addr;
+    /** peer NDI MAC address */
+    wmi_mac_addr peer_ndi_macaddr;
+    /** peer_flags:
+     * peer station flags, for indicating PMF is enabled,
+     * authorization is done etc..
+     * Possible values are enum WMI_NAN_PEER_PARAMS_FLAGS.
+     */
+    A_UINT32 peer_flags;
+    /** peer_caps_ie_len:
+     * number of valid bytes (i.e. excluding final alignment-padding)
+     * in the TLV peer_caps_ie_data[]
+     */
+    A_UINT32 peer_caps_ie_len;
+/*
+ * TLVs following this structure:
+ *
+ * A_UINT8 peer_caps_ie_data[]:
+ *     HT/VHT/HE/EHT etc. capability IEs (along with header)
+ *     are sent in stream of bytes (ieee80211 protocol order).
+ *     The host must manually byteswap these bytes within each 4-byte word
+ *     if the host's endianness doesn’t match the target’s, to ensure the
+ *     expected byte order is maintained.
+ */
+} wmi_nan_peer_params_cmd_fixed_param;
+
 #define WMI_NAN_GET_RANGING_INITIATOR_ROLE(flag)      WMI_GET_BITS(flag, 0, 1)
 #define WMI_NAN_SET_RANGING_INITIATOR_ROLE(flag, val) WMI_SET_BITS(flag, 0, 1, val)
 #define WMI_NAN_GET_RANGING_RESPONDER_ROLE(flag)      WMI_GET_BITS(flag, 1, 1)
@@ -30759,6 +31266,38 @@ typedef struct {
     A_UINT32 vdev_id; /* Virtual device ID used for NAN operations */
 } wmi_nan_disable_ind_event_fixed_param;
 
+typedef struct {
+    A_UINT32 tlv_header; /** TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_nan_local_schedule_cnf_event_fixed_param */
+
+    A_UINT32 vdev_id; /* Virtual device ID used for NAN operations (NMI VDEV) */
+    /** Status code; 0 indicates NAN local schedule got applied successfully */
+    A_UINT32 status;
+} wmi_nan_local_schedule_cnf_event_fixed_param;
+
+typedef struct {
+    A_UINT32 tlv_header; /** TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_nan_peer_schedule_cnf_event_fixed_param */
+
+    A_UINT32 vdev_id; /* Virtual device ID used for NAN operations (NMI VDEV) */
+    /** Status code; 0 indicates NAN peer schedule got applied successfully */
+    A_UINT32 status;
+} wmi_nan_peer_schedule_cnf_event_fixed_param;
+
+typedef struct {
+    A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_nan_peer_params_cnf_event_fixed_param */
+
+    /** Virtual device ID used for NDP operations(either NMI or NDI VDEV) */
+    A_UINT32 vdev_id;
+    /** peer NMI MAC address */
+    wmi_mac_addr peer_nmi_addr;
+    /** peer NDI MAC address */
+    wmi_mac_addr peer_ndi_macaddr;
+    /** status:
+     * 0 indicates NDP setup/schedule_negotiation peer params
+     * were applied successfully.
+     */
+    A_UINT32 status;
+} wmi_nan_peer_params_cnf_event_fixed_param;
+
 typedef enum {
     WMI_NDP_BAND_CAP_2GHZ = 0x01,
     WMI_NDP_BAND_CAP_5GHZ = 0x02,
@@ -30806,6 +31345,10 @@ typedef enum {
         WMI_GET_BITS(word32, 0, 16)
 #define WMI_DEVICE_CAPS_SET_MAX_CHAN_SWITCH_TIME(word32, val) \
         WMI_SET_BITS(word32, 0, 16, val)
+#define WMI_DEVICE_CAPS_GET_MAX_FAW_CHAN_PER_PEER(word32) \
+        WMI_GET_BITS(word32, 16, 4)
+#define WMI_DEVICE_CAPS_SET_MAX_FAW_CHAN_PER_PEER(word32, val) \
+        WMI_SET_BITS(word32, 16, 4, val)
 
 typedef struct {
     /** TLV tag and len; tag equals WMITLV_TAG_STRUCT_wmi_nan_capabilities */
@@ -30835,9 +31378,12 @@ typedef struct {
         /* Second 32-bit word of device capabilities */
         A_UINT32 device_caps_word1;
         struct {
-            A_UINT32 max_chan_switch_time:16, /* Max channel switch time,
-                                               * in microseconds */
-                     reserved2:           16; /* Reserved bits */
+            A_UINT32
+                /* Max channel switch time, in microseconds */
+                max_chan_switch_time:16,
+                /* Max FAW channels to be allowed for a NDP peer */
+                max_faw_chan_per_peer: 4,
+                reserved2:           12; /* Reserved bits */
         };
     };
 } wmi_nan_capabilities;
@@ -31749,6 +32295,12 @@ typedef struct {
      */
     wmi_mac_addr smd_identifier;
     /**
+     * Length of KDE data which is received on EAPOL M3 frame or
+     * reassoc reponse frame.
+     * Ex: SAE PW ID KDE data
+     */
+    A_UINT32 kde_length;
+    /**
      * TLV (tag length value) parameters follows roam_synch_event
      * The TLV's are:
      *     A_UINT8 bcn_probe_rsp_frame[bcn_probe_resp_len];
@@ -31766,6 +32318,7 @@ typedef struct {
      *     wmi_key_material_ext key_ext[];
      *     wmi_roam_pmk_cache_synch_tlv_param roam_pmk_cache_synch_info[];
      *     wmi_pdev_band_to_mac mac_freq_mapping[];
+     *     A_UINT8 kde_data[];
      */
 } wmi_roam_synch_event_fixed_param;
 
@@ -33747,16 +34300,28 @@ typedef struct {
     A_UINT32 vdev_id;
 } wmi_vdev_unified_disconnect_cmd_fixed_param;
 
+typedef enum {
+    WMI_VDEV_UNIFIED_CONNECT_EVENT_SUCCESS,
+    WMI_VDEV_UNIFIED_CONNECT_EVENT_FAILURE,
+} WMI_VDEV_UNIFIED_CONNECT_EVENT_STATUS;
+
 typedef struct {
     A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_vdev_unified_connect_event_fixed_param */
     /** unique id identifying the VDEV, generated by the caller */
     A_UINT32 vdev_id;
+    A_UINT32 status; /* WMI_VDEV_UNIFIED_CONNECT_EVENT_STATUS */
 } wmi_vdev_unified_connect_event_fixed_param;
+
+typedef enum {
+    WMI_VDEV_UNIFIED_DISCONNECT_EVENT_SUCCESS,
+    WMI_VDEV_UNIFIED_DISCONNECT_EVENT_FAILURE,
+} WMI_VDEV_UNIFIED_DISCONNECT_EVENT_STATUS;
 
 typedef struct {
     A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_vdev_unified_disconnect_event_fixed_param */
     /** unique id identifying the VDEV, generated by the caller */
     A_UINT32 vdev_id;
+    A_UINT32 status; /* WMI_VDEV_UNIFIED_DISCONNECT_EVENT_STATUS */
 } wmi_vdev_unified_disconnect_event_fixed_param;
 
 
@@ -37266,6 +37831,39 @@ typedef struct {
     A_UINT32 pdev_id;
 } wmi_pdev_get_chip_power_stats_cmd_fixed_param;
 
+
+typedef enum {
+    /* Enable the stats by default*/
+   WMI_PDEV_POWER_DATAPATH_STATS_OP_DISABLE = 0,
+   WMI_PDEV_POWER_DATAPATH_STATS_OP_ENBLE = 1,
+   WMI_PDEV_POWER_DATAPATH_STATS_OP_RETRIEVE = 2,
+   WMI_PDEV_POWER_DATAPATH_STATS_OP_MAX,
+} WMI_PDEV_POWER_DATAPATH_STATS_OPERATION;
+
+typedef enum {
+   WMI_PDEV_POWER_STATS_TYPE = 0x00000001,
+   WMI_PDEV_DATAPATH_STATS_TYPE = 0x00000002,
+   WMI_PDEV_POWER_DATAPATH_STATS_ALL = 0x00000003,
+   WMI_PDEV_STATS_TYPE_MAX,
+} WMI_PDEV_POWER_DATAPATH_STATS_TYPE;
+
+/* WMI command to enable/disable or get the power/datapath stats */
+typedef struct {
+   A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_pdev_power_datapath_stats_cmd_fixed_param */
+
+   /** pdev_id for identifying the MAC
+    * See macros starting with WMI_PDEV_ID_ for values.
+    */
+   A_UINT32 core_index;
+
+   /** Operation type - distinguishes between enable/disable/retrieve */
+   A_UINT32 operation;  /* wmi_pdev_power_datapath_stats_operation */
+
+   /** Stats type bitmap - specifies which stats to enable/disable/retrieve */
+   A_UINT32 stats_type_bitmap; /* wmi_pdev_power_datapath_stats_type */
+} wmi_pdev_power_datapath_stats_cmd_fixed_param;
+
+
 typedef struct {
     A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_vdev_get_bcn_recv_stats_cmd_fixed_param */
     /** VDEV identifier */
@@ -37425,6 +38023,120 @@ typedef struct {
      *    A_UINT32 debug_registers[num_debug_registers];
      */
 } wmi_pdev_chip_power_stats_event_fixed_param;
+
+
+typedef enum {
+    WMI_PDEV_RATE_CCK_1M,
+    WMI_PDEV_RATE_CCK_2M,
+    WMI_PDEV_RATE_CCK_5M, /* CCK 5.5Mbps */
+    WMI_PDEV_RATE_CCK_11M,
+    WMI_PDEV_RATE_OFDM_6M,
+    WMI_PDEV_RATE_OFDM_9M,
+    WMI_PDEV_RATE_OFDM_12M,
+    WMI_PDEV_RATE_OFDM_18M,
+    WMI_PDEV_RATE_OFDM_24M,
+    WMI_PDEV_RATE_OFDM_36M,
+    WMI_PDEV_RATE_OFDM_48M,
+    WMI_PDEV_RATE_OFDM_54M,
+    WMI_PDEV_RATE_MCS0, /* includes HT MCS 0 (1ss)/8 (2ss)/16 (3ss)/24 (4ss), VHT/HE MCS 0 */
+    WMI_PDEV_RATE_MCS1, /* includes HT MCS 1 (1ss)/9 (2ss)/17 (3ss)/25 (4ss), VHT/HE MCS 1 */
+    WMI_PDEV_RATE_MCS2, /* includes HT MCS 2 (1ss)/10 (2ss)/18 (3ss)/26 (4ss), VHT/HE MCS 2 */
+    WMI_PDEV_RATE_MCS3, /* includes HT MCS 3 (1ss)/11 (2ss)/19 (3ss)/27 (4ss), VHT/HE MCS 3 */
+    WMI_PDEV_RATE_MCS4, /* includes HT MCS 4 (1ss)/12 (2ss)/20 (3ss)/28 (4ss), VHT/HE MCS 4 */
+    WMI_PDEV_RATE_MCS5, /* includes HT MCS 5 (1ss)/13 (2ss)/21 (3ss)/29 (4ss), VHT/HE MCS 5 */
+    WMI_PDEV_RATE_MCS6, /* includes HT MCS 6 (1ss)/14 (2ss)/22 (3ss)/30 (4ss), VHT/HE MCS 6 */
+    WMI_PDEV_RATE_MCS7, /* includes HT MCS 7 (1ss)/15 (2ss)/23 (3ss)/31 (4ss), VHT/HE MCS 7 */
+    WMI_PDEV_RATE_MCS8, /* includes VHT/HE MCS 8 */
+    WMI_PDEV_RATE_MCS9, /* includes VHT/HE MCS 9 */
+    WMI_PDEV_RATE_MCS10, /* includes VHT/HE MCS 10 */
+    WMI_PDEV_RATE_MCS11, /* includes VHT/HE MCS 11 */
+    WMI_PDEV_RATE_MCS12, /* includes BE MCS 12 */
+    WMI_PDEV_RATE_MCS13, /* includes BE MCS 13 */
+    WMI_PDEV_RATE_RATE_IDX_MAX,
+} WMI_PDEV_RATE_IDX;
+
+#define WMI_MAX_SLEEP_LEVELS 5
+
+typedef struct {
+    A_UINT32 tlv_header;/* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_pdev_tx_rate_info */
+
+   /** Common element - core_index (PDEV ID) */
+    A_UINT32 core_index;
+
+    /* An index representing a specific transmit data rate */
+    A_UINT32 rate_index;
+
+    /*
+     * The operating band of the transmit rate.
+     * 0: 2.4 GHz, 1: 5 GHz, 2: 6 GHz
+     */
+    A_UINT32 band;
+
+    /*
+     * The bandwidth of the transmit rate.
+     * 0: 20 MHz, 1: 40 MHz, 2: 80 MHz, 3: 160 MHz, 4: 320 MHz
+     */
+    A_UINT32 bw;
+
+    /*
+     * The number of spatial streams (NSS) used for this transmit rate.
+     * 0: NSS1, 1: NSS2, 2: NSS3, 3: NSS4, 4: NSS5
+     */
+    A_UINT32 nss;
+
+    /*
+     * The number of times a transmit occurred with this specific
+     * combination of rate index, band, bandwidth, and NSS
+     */
+    A_UINT32 count;
+    A_UINT32 tx_retry_count; /* accumulated over time */
+} wmi_pdev_tx_rate_info;
+
+/* Power stats in event payload*/
+typedef struct {
+   /** Power Statistics */
+   A_UINT32 tlv_header;    /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_pdev_power_stats_info */
+
+   /** Common element - core_index (PDEV ID) */
+   A_UINT32 core_index;
+
+   A_UINT32 radio_on_time;    /* Time radio was on (ms) */
+   A_UINT32 radio_off_time;   /* Time radio was off (ms) */
+   A_UINT32 wlan_pwr_on_time; /* WLAN power on time (ms) */
+   /* tx_time:
+    * ms duration the radio is in a continuous transmit state
+    * encompassing all packet types (management, data, action frames)
+    */
+   A_UINT32 tx_time;
+   /* rx_time:
+    * ms duration the radio is in a continuous receiving data state
+    * Including all Rx packets instead of only collecting for my BSS data
+    */
+   A_UINT32 rx_time;
+
+   /* Number of sleep levels being sent to the host */
+   A_UINT32 sleep_levels_num;
+   A_UINT32 sleep_time_per_levels[WMI_MAX_SLEEP_LEVELS]; /* ms */
+} wmi_pdev_power_stats_info;
+
+typedef struct {
+   A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_pdev_power_datapath_stats_event_fixed_param */
+
+   /** Status of the operation */
+   A_UINT32 status; /* 0 = success, non-zero = error */
+
+   /** Stats type bitmap indicating which stats are included */
+   A_UINT32 stats_type_bitmap;
+
+   /*
+    * Following this structure are the TLVs:
+    *     wmi_pdev_power_stats_info[num_cores];
+    *     wmi_pdev_tx_rate_info[num_tx_rate_info]
+    * where num_cores and num_tx_rate_info are determined from the TLV array
+    * (i.e. array size / array element size)
+    */
+} wmi_pdev_power_datapath_stats_event_fixed_param;
+
 
 typedef struct {
     A_UINT32 tlv_header;  /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_get_bcn_recv_stats_fixed_param */
@@ -40932,6 +41644,14 @@ static INLINE A_UINT8 *wmi_id_to_name(A_UINT32 wmi_command)
         WMI_RETURN_STRING(WMI_ROAM_SMD_START_STATUS_CMDID);
         WMI_RETURN_STRING(WMI_VDEV_REPURPOSE_RESP_CMDID);
         WMI_RETURN_STRING(WMI_IPA_RING_STATS_REQ_CMDID);
+        WMI_RETURN_STRING(WMI_PDEV_POWER_DATAPATH_STATS_CMDID);
+        WMI_RETURN_STRING(WMI_SMD_ROAM_CONFIG_CMDID);
+        WMI_RETURN_STRING(WMI_SMD_ROAM_PEER_UNIFIED_SETUP_CMDID);
+        WMI_RETURN_STRING(WMI_VDEV_UNIFIED_CONNECT_CMDID);
+        WMI_RETURN_STRING(WMI_VDEV_UNIFIED_DISCONNECT_CMDID);
+        WMI_RETURN_STRING(WMI_NAN_LOCAL_SCHEDULE_CMDID);
+        WMI_RETURN_STRING(WMI_NAN_PEER_SCHEDULE_CMDID);
+        WMI_RETURN_STRING(WMI_NAN_PEER_PARAMS_CMDID);
     }
 
     return (A_UINT8 *) "Invalid WMI cmd";
@@ -47592,6 +48312,44 @@ typedef struct {
         WMI_SET_BITS(frame_seq_ctrl, 4, 12, value)
 
 /**
+ * CFR capture fix agc gain status codes
+ * These values are sent to host in wmi_cfr_capture_filter_resp_event
+ */
+typedef enum {
+    /** Configuration successful */
+    WMI_CFR_CAPTURE_FIX_AGC_GAIN_STATUS_SUCCESS             = 0,
+
+    /** RX AGC Gain index out of range */
+    WMI_CFR_CAPTURE_FIX_AGC_GAIN_REASON_INDEX_OUT_OF_RANGE  = 1,
+
+    /** Fixed AGC not supported in current PHY mode */
+    WMI_CFR_CAPTURE_FIX_AGC_GAIN_REASON_PHYMODE_REJECT      = 2,
+
+    /** Failed to disable Scan */
+    WMI_CFR_CAPTURE_FIX_AGC_GAIN_REASON_SCAN_DISABLE_FAILED = 3,
+
+    /** Failed to disable ANI */
+    WMI_CFR_CAPTURE_FIX_AGC_GAIN_REASON_ANI_DISABLE_FAILED  = 4,
+
+    /** AGC control is already owned by another module */
+    WMI_CFR_CAPTURE_FIX_AGC_GAIN_REASON_AGC_CONFLICT        = 5,
+
+    /** Another CFR/AGC session is in progress */
+    WMI_CFR_CAPTURE_FIX_AGC_GAIN_REASON_SESSION_BUSY        = 6,
+} wmi_cfr_capture_fix_agc_gain_status_t;
+
+typedef struct {
+    /* Info of the CFR capture fix AGC gain configuration based on wmi_cfr_capture_fix_agc_gain_status_t */
+    A_UINT32 tlv_header;
+
+    /* wmi_cfr_capture_fix_agc_gain_status_t */
+    A_UINT32 status;
+
+    /* RX agc gain index for cfr capture in HW */
+    A_UINT32 cfr_agc_gain_index;
+} wmi_cfr_capture_fix_agc_gain_info;
+
+/**
  * CFR capture filter command response status codes
  * These values are sent to host in wmi_cfr_capture_filter_resp_event
  */
@@ -48487,6 +49245,21 @@ typedef struct {
      */
     A_UINT32 data_subtype_filter;
 } wmi_cfr_filter_group_config;
+
+
+typedef struct {
+    A_UINT32 tlv_header; /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_cfr_fix_agc_gain_config */
+
+    /*
+     * 0 - disable CFR fix agc gain feature
+     * 1 - enable CFR fix agc gain feature
+     */
+    A_UINT32 cfr_fix_agc_gain_enable;
+
+    /* Forced RX agc gain index for cfr capture, which is set by user in host */
+    A_UINT32 force_cfr_agc_gain_index;
+} wmi_cfr_capture_fix_agc_gain_config;
+
 
 #define WMI_CFR_DIRECTED_FTM_ACK_EN_BIT_POS           0
 #define WMI_CFR_ALL_FTM_ACK_EN_BIT_POS                1
@@ -50112,6 +50885,8 @@ typedef enum {
     WMI_MAP_SWITCH_TIMER_EXPIRED,
     /* Expected Duration Expired */
     WMI_EXPECTED_DUR_EXPIRED,
+    /* Expected Duration Near to Expiry */
+    WMI_EXPECTED_DUR_NEAR_TO_EXPIRY,
 } WMI_MLO_TID_TO_LINK_MAP_STATUS;
 
 #define WMI_BCAST_T2LM_MAX 16 /* max number of vdevs covered by T2LM stats */
@@ -52740,6 +53515,8 @@ typedef enum {
 typedef enum {
     WMI_PDEV_POWER_BOOST_TS_FIRST_PASS = 0,
     WMI_PDEV_POWER_BOOST_TS_SECOND_PASS,
+    WMI_PDEV_POWER_BOOST_TS_THIRD_PASS,
+    WMI_PDEV_POWER_BOOST_TS_FOURTH_PASS,
 
     WMI_PDEV_POWER_BOOST_TS_MAX
 } wmi_pdev_power_boost_training_stage;
@@ -53659,6 +54436,95 @@ typedef struct {
 #define WMI_UHR_AP_ELR_RECEPTION_PARAMS_UPDATE_GET(_var)       WMI_GET_BITS(_var, 1, 1)
 #define WMI_UHR_AP_ELR_RECEPTION_PARAMS_UPDATE_SET(_var, _val) WMI_SET_BITS(_var, 1, 1, _val)
 
+
+/* ---------------- Mode bit positions ---------------- */
+typedef enum {
+    WMI_UHR_AP_MODE_TUP_DPS    = 0,
+    WMI_UHR_AP_MODE_TUP_NPCA   = 1,
+    WMI_UHR_AP_MODE_TUP_DUO    = 2,
+    WMI_UHR_AP_MODE_TUP_PEDCA  = 3,
+    WMI_UHR_AP_MODE_TUP_DBE    = 4,
+    WMI_UHR_AP_MODE_TUP_PUO    = 5,
+    WMI_UHR_AP_MODE_TUP_ELR    = 6,
+    /* Future modes -> 6..23 */
+    WMI_UHR_MAX_MODES = 24
+} WMI_UHR_AP_MODE_TUP;
+
+typedef enum{
+    WMI_UHR_AP_MODE_TUP_STATE_DISABLE   = 0,
+    WMI_UHR_AP_MODE_TUP_STATE_ENABLE    = 1,
+    WMI_UHR_AP_MODE_TUP_STATE_UPDATE    = 2,
+    WMI_UHR_AP_MODE_TUP_STATE_RESERVED  = 3,
+    WMI_UHR_AP_MODE_TUP_STATE_MAX       = 4
+} WMI_UHR_AP_MODE_TUP_STATE;
+
+#define WMI_UHR_AP_VDEV_ID_GET(var)             WMI_GET_BITS(var, 0, 8)
+#define WMI_UHR_AP_VDEV_ID_SET(var, val)        WMI_SET_BITS(var, 0, 8, val)
+
+
+#define WMI_UHR_AP_MODE_TUP_DPS_GET(var)        WMI_GET_BITS(var, 8, 2)
+#define WMI_UHR_AP_MODE_TUP_DPS_SET(var, val)   WMI_SET_BITS(var, 8, 2, val)
+
+#define WMI_UHR_AP_MODE_TUP_NPCA_GET(var)       WMI_GET_BITS(var, 10, 2)
+#define WMI_UHR_AP_MODE_TUP_NPCA_SET(var, val)  WMI_SET_BITS(var, 10, 2, val)
+
+#define WMI_UHR_AP_MODE_TUP_DUO_GET(var)        WMI_GET_BITS(var, 12, 2)
+#define WMI_UHR_AP_MODE_TUP_DUO_SET(var, val)   WMI_SET_BITS(var, 12, 2, val)
+
+#define WMI_UHR_AP_MODE_TUP_PEDCA_GET(var)      WMI_GET_BITS(var, 14, 2)
+#define WMI_UHR_AP_MODE_TUP_PEDCA_SET(var, val) WMI_SET_BITS(var, 14, 2, val)
+
+#define WMI_UHR_AP_MODE_TUP_DBE_GET(var)        WMI_GET_BITS(var, 16, 2)
+#define WMI_UHR_AP_MODE_TUP_DBE_SET(var, val)   WMI_SET_BITS(var, 16, 2, val)
+
+#define WMI_UHR_AP_MODE_TUP_PUO_GET(var)        WMI_GET_BITS(var, 18, 2)
+#define WMI_UHR_AP_MODE_TUP_PUO_SET(var, val)   WMI_SET_BITS(var, 18, 2, val)
+
+#define WMI_UHR_AP_MODE_TUP_ELR_GET(var)        WMI_GET_BITS(var, 20, 2)
+#define WMI_UHR_AP_MODE_TUP_ELR_SET(var, val)   WMI_SET_BITS(var, 20, 2, val)
+
+typedef struct {
+    /** TLV tag and len; tag equals
+     * WMITLV_TAG_STRUC_wmi_uhr_ap_mode_tuple_enable_disable_update_params */
+    A_UINT32 tlv_header;
+    /*
+     * WMI_UHR_AP_MODE_TUP_DPS_GET/_NPCA/DBE/DUO/PUO/ELR/PEDCA
+     * Modes are defined in WMI_UHR_AP_MODE_TUP
+     * WMI_UHR_AP_MODE_TUP_DPS_SET/
+     * similarly for DBE/DPS/DUO/PUO/ELR/PEDCA
+     */
+    union{
+        /*
+         * Bits 0:7   - vdev_id (8 bits)
+         * Bits 8:31  - mode enable/disable/update bitmap
+         *              (24 bits, using 2 bits for each mode)
+         *     WMI_UHR_AP_MODE_TUP_STATE
+         *     WMI_UHR_MAX_MODES
+         *     Bits 8:9      DPS
+         *     Bits 10:11    NPCA
+         *     Bits 12:13    DUO
+         *     Bits 14:15    PEDCA
+         *     Bits 16:17    DBE
+         *     Bits 18:19    PUO
+         *     Bits 20:21    ELR
+         *     Bits 22:31    reserved
+         */
+        A_UINT32 vdev_id_mode_tuple_enable_disable_update_bits;
+        struct{
+            A_UINT32 vdev_id:8,
+                     mode_tup_dps_enable_disable_update_bits:   2,
+                     mode_tup_npca_enable_disable_update_bits:  2,
+                     mode_tup_duo_enable_disable_update_bits:   2,
+                     mode_tup_pedca_enable_disable_update_bits: 2,
+                     mode_tup_dbe_enable_disable_update_bits:   2,
+                     mode_tup_puo_enable_disable_update_bits:   2,
+                     mode_tup_elr_enable_disable_update_bits:   2,
+                     reserved:10;
+        };
+    };
+    /* Add any new required fields below */
+} wmi_uhr_ap_mode_tuple_enable_disable_update_params;
+
 typedef struct {
     /** TLV tag and len; tag equals
      * WMITLV_TAG_STRUC_wmi_vdev_uhr_cu_cmd_fixed_param */
@@ -53672,6 +54538,7 @@ typedef struct {
      *   - wmi_uhr_ap_dbe_params
      *   - wmi_uhr_ap_ap_puo_params
      *   - wmi_uhr_ap_elr_reception_params
+     *   - wmi_uhr_ap_mode_tuple_enable_disable_update_params[]
      */
 } wmi_vdev_uhr_cu_cmd_fixed_param;
 
@@ -53679,6 +54546,7 @@ typedef struct {
     /** TLV tag and len; tag equals
      * WMITLV_TAG_STRUC_wmi_pdev_uhr_cu_cmd_fixed_param */
     A_UINT32 tlv_header;
+    A_UINT32 pdev_id;
     /* This fixed param TLV will be followed by the below TLVs
      *   - wmi_uhr_ap_dps_params[]
      *   - wmi_uhr_ap_npca_params[]
@@ -53687,6 +54555,7 @@ typedef struct {
      *   - wmi_uhr_ap_dbe_params[]
      *   - wmi_uhr_ap_ap_puo_params[]
      *   - wmi_uhr_ap_elr_reception_params[]
+     *   - wmi_uhr_ap_mode_tuple_enable_disable_update_params[]
      */
 } wmi_pdev_uhr_cu_cmd_fixed_param;
 
@@ -53715,6 +54584,136 @@ typedef struct {
      *   - wmi_vdev_uhr_cu_status[]
      */
 } wmi_pdev_uhr_cu_event_fixed_param;
+
+
+typedef enum {
+    WMI_SMD_ROAM_CONFIG_ROLE_SERVING_AP = 1,
+    WMI_SMD_ROAM_CONFIG_ROLE_TARGET_AP,
+    WMI_SMD_ROAM_CONFIG_ROLE_STA,
+} wmi_smd_roam_config_role;
+
+typedef enum {
+    WMI_SMD_ROAM_CONFIG_CMD_PREP_REQ = 1,
+    WMI_SMD_ROAM_CONFIG_CMD_PREP_RESP,
+    WMI_SMD_ROAM_CONFIG_CMD_EXEC_REQ,
+    WMI_SMD_ROAM_CONFIG_CMD_EXEC_RESP,
+    WMI_SMD_ROAM_CONFIG_CMD_DYNAMIC_CONTEXT,
+    WMI_SMD_ROAM_CONFIG_CMD_TERMINATION,
+} wmi_smd_roam_config_cmd_type;
+
+#define  WMI_SMD_ROAM_FLAG_DL_SN_NOT_TRANSFFERED 0x01
+#define  WMI_SMD_ROAM_FLAG_UL_SN_NOT_TRANSFFERED 0x02
+#define  WMI_SMD_ROAM_FLAG_DISABLE_LINK          0x04
+
+#define WMI_SMD_ROAM_PEER_GET_MLSN(dword) \
+        WMI_GET_BITS(dword, 0, 16)
+#define WMI_SMD_ROAM_PEER_SET_MLSN(dword, value) \
+        WMI_SET_BITS(dword, 0, 16, value)
+
+#define WMI_SMD_ROAM_PEER_GET_OFFSET(dword) \
+        WMI_GET_BITS(dword, 16, 16)
+#define WMI_SMD_ROAM_PEER_SET_OFFSET(dword, value) \
+        WMI_SET_BITS(dword, 16, 16, value)
+
+typedef struct {
+    A_UINT32 tlv_header; /* WMITLV_TAG_STRUC_wmi_smd_roam_peer_tid_info */
+    A_UINT32 tid_num;
+    union {
+        A_UINT32 mlsn__offset__word32;
+        struct {
+            A_UINT32 mlsn: 16,
+                     offset: 16;
+        };
+    };
+} wmi_smd_roam_peer_tid_info;
+
+#define WMI_SMD_ROAM_CONFIG_CMD_FLAGS_GET_ROLE(cmd_flags)                      WMI_GET_BITS(mlo_flags, 0, 4)
+#define WMI_SMD_ROAM_CONFIG_CMD_FLAGS_SET_ROLE(cmd_flags, value)               WMI_SET_BITS(mlo_flags, 0, 4, value)
+
+#define WMI_SMD_ROAM_CONFIG_CMD_FLAGS_GET_CMD_TYPE(cmd_flags)                  WMI_GET_BITS(mlo_flags, 4, 8)
+#define WMI_SMD_ROAM_CONFIG_CMD_FLAGS_SET_CMD_TYPE(cmd_flags, value)           WMI_SET_BITS(mlo_flags, 4, 8, value)
+
+#define WMI_SMD_ROAM_CONFIG_CMD_FLAGS_GET_STATUS(cmd_flags)                    WMI_GET_BITS(mlo_flags, 12, 8)
+#define WMI_SMD_ROAM_CONFIG_CMD_FLAGS_SET_STATUS(cmd_flags, value)             WMI_SET_BITS(mlo_flags, 12, 8, value)
+
+#define WMI_SMD_ROAM_CONFIG_CMD_FLAGS_GET_ROAM_FLAGS(cmd_flags)                WMI_GET_BITS(mlo_flags, 20, 8)
+#define WMI_SMD_ROAM_CONFIG_CMD_FLAGS_SET_ROAM_FLAGS(cmd_flags, value)         WMI_SET_BITS(mlo_flags, 20, 8, value)
+
+typedef enum {
+    WMI_SMD_ROAM_CONFIG_CMD_SUCCESS = 0,
+    WMI_SMD_ROAM_CONFIG_CMD_FAILURE,
+} wmi_smd_roam_config_cmd_status;
+
+typedef struct {
+    A_UINT32 tlv_header; /** TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_smd_roam_config_cmd_fixed_param */
+    /** global unique ID identifying vdev */
+    A_UINT32 vdev_id;
+    /** PEER MAC address */
+    wmi_mac_addr peer_mac_addr;
+    union {
+        A_UINT32 cmd_flags;
+        struct {
+            A_UINT32 role       :4, /* wmi_smd_config_role */
+                     cmd_type   :8, /* wmi_smd_config_cmd_type */
+                     status     :8, /* wmi_smd_roam_config_cmd_status */
+                     roam_flags :8, /* WMI_SMD_ROAM_FLAG_* */
+                     reserved   :4;
+        };
+    };
+    A_UINT32 dl_drain_time; /* units = milliseconds */
+    /*
+     * Followed by per tid tlv wmi_smd_roam_peer_tid_info[].
+     * Present when dynamic context is set.
+     */
+} wmi_smd_roam_config_cmd_fixed_param;
+
+#define WMI_SMD_ROAM_CONFIG_EVENT_FLAGS_GET_ROLE(event_flags)            WMI_GET_BITS(mlo_flags, 0, 4)
+#define WMI_SMD_ROAM_CONFIG_EVENT_FLAGS_SET_ROLE(event_flags, value)     WMI_SET_BITS(mlo_flags, 0, 4, value)
+
+#define WMI_SMD_ROAM_CONFIG_EVENT_FLAGS_GET_CMD_TYPE(event_flags)        WMI_GET_BITS(mlo_flags, 4, 8)
+#define WMI_SMD_ROAM_CONFIG_EVENT_FLAGS_SET_CMD_TYPE(event_flags, value) WMI_SET_BITS(mlo_flags, 4, 8, value)
+
+typedef struct {
+    A_UINT32 tlv_header; /** TLV tag and len; */
+    /** global unique ID identifying vdev */
+    A_UINT32 vdev_id;
+    /** PEER MAC address */
+    wmi_mac_addr peer_mac_address;
+    /* maximum ST Transitory Duration */
+    A_UINT32 dl_drain_time; /* units = milliseconds */
+    union {
+        A_UINT32 event_flags;
+        struct {
+            A_UINT32 role:4,
+                     cmd_type:8,
+                     unused:20;
+        };
+    };
+} wmi_smd_roam_config_event_fixed_param;
+
+typedef struct {
+    A_UINT32 tlv_header; /** TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_smd_roam_peer_unified_setup_cmd_fixed_param */
+
+    /** global unique ID identifying peer */
+    A_UINT32 peer_id;
+    /*
+     * Following this struct are the TLV's:
+     *     wmi_smd_roam_peer_tid_info smd_tid_info[], TLV per TID;
+     */
+} wmi_smd_roam_peer_unified_setup_cmd_fixed_param;
+
+typedef enum {
+    WMI_SMD_PEER_SETUP_SUCCESS = 0,
+    WMI_SMD_PEER_SETUP_FAILURE,
+} wmi_smd_peer_setup_status_type;
+
+typedef struct {
+    /* TLV tag and len; tag equals WMITLV_TAG_STRUC_wmi_smd_roam_peer_unified_setup_complete_event_fixed_param */
+    A_UINT32 tlv_header;
+    /** global unique ID identifying peer */
+    A_UINT32 peer_id;
+    A_UINT32 status; /** wmi_smd_peer_setup_status_type */
+} wmi_smd_roam_peer_unified_setup_complete_event_fixed_param;
 
 
 

@@ -898,6 +898,51 @@ enum htt_dbg_ext_stats_type {
      */
     HTT_DBG_EXT_STATS_RESET_HISTORY = 82,
 
+    /** HTT_DBG_EXT_STATS_REGULATORY
+     * PARAMS:
+     *   - config_param0 : Regulatory stats subtype:
+     *                     htt_stats_regulatory_subtype_t
+     *   - config_param1 : (Depends on Subtype)
+     * RESP MSG:
+     *
+     * if (subtype == HTT_STATS_REGULATORY_SUBTYPE_REGDB):
+     *     config_param1 - Bitmap of Regdomains to include
+     *         [bit 0 - 2G,
+     *          bit 1 - 5G,
+     *          bit 2 - unused
+     *          bits 3-5 - 6G AP (LPI/SP/VLP)
+     *          bits 6-8 - 6G CLIENT 1 (LPI/SP/VLP)
+     *          bits 9-11- 6G CLIENT 2 (LPI/SP/VLP)]
+     *     RESP Tags:
+     *       - htt_stats_regdb_ctry_tlv
+     *       - htt_stats_regdb_regdomain_tlv * n (based on config_param1)
+     * else if(subtype == HTT_STATS_REGULATORY_SUBTYPE_6GHZ):
+     *     no params
+     *     RESP Tags:
+     *       - htt_stats_reg_6g_tlv
+     *       - htt_stats_reg_6g_ch_power_info_tlv * n
+     *       - htt_stats_reg_6g_oobe_tlv
+     */
+    HTT_DBG_EXT_STATS_REGULATORY = 83,
+
+    /** HTT_DBG_EXT_STATS_TX_SELFGEN_RESP_FRAME_STATS
+     * PARAMS:
+     *   - No Params
+     * RESP MSG:
+     *   - htt_stats_tx_selfgen_resp_frame_stats_tlv
+     */
+    HTT_DBG_EXT_STATS_TX_SELFGEN_RESP_FRAME_STATS = 84,
+
+    /** HTT_DBG_EXT_STATS_DPD
+     * PARAMS:
+     *   - No Params
+     * RESP MSG:
+     *   - htt_stats_dpd_halphy_tlv
+     *   - htt_stats_dpd_hw_cal_params_tlv
+     *   - htt_stats_dpd_hw_cal_results_tlv
+     */
+    HTT_DBG_EXT_STATS_DPD = 85,
+
 
     /* keep this last */
     HTT_DBG_NUM_EXT_STATS = 256,
@@ -1109,6 +1154,9 @@ typedef enum {
 #define HTT_PDEV_STATS_MAX_SEQ_CTRL_HIST 4
 /* For BE max active seq_ctrl that can be in HWQ */
 #define HTT_PDEV_STATS_MAX_ACTIVE_SEQ_IN_HWQ_HIST 2
+#define HTT_PDEV_STATS_TXOP_DUR_HIST_BINS 12
+#define HTT_PDEV_STATS_TXOP_DUR_HIST_INTERVAL_US 1000
+#define HTT_PDEV_STATS_MAX_DATA_TID_COUNT 8
 
 typedef enum {
     HTT_STATS_TX_PDEV_NO_DATA_UNDERRUN = 0,
@@ -1351,18 +1399,8 @@ typedef struct {
     A_UINT32 hw_reaped_sp;
     /** Number of hardware reaped (Tx completed) packets in VLP mode */
     A_UINT32 hw_reaped_vlp;
-    /** num_combined_sched_cmds_success_per_ac:
-     * Total number of successfully transmitted combined sched_cmd
-     * sequences per AC
-     */
-    A_UINT32 num_combined_sched_cmds_success_per_ac[HTT_NUM_AC_WMM];
-    /** Total number of failed combined sched_cmd sequences per AC */
-    A_UINT32 num_combined_sched_cmds_failed_per_ac[HTT_NUM_AC_WMM];
-    /** num_aborted_comb_sched_cmds_per_ac:
-     * Total number of aborted sched_cmds by scheduler before posting
-     * to TAC per AC
-     */
-    A_UINT32 num_aborted_comb_sched_cmds_per_ac[HTT_NUM_AC_WMM];
+    A_UINT32 avg_channel_access_latency_per_ac[HTT_NUM_AC_WMM]; /* usec units */
+    A_UINT32 seq_posted_per_tid[HTT_PDEV_STATS_MAX_DATA_TID_COUNT];
 } htt_stats_tx_pdev_cmn_tlv;
 /* preserve old name alias for new name consistent with the tag name */
 typedef htt_stats_tx_pdev_cmn_tlv htt_tx_pdev_stats_cmn_tlv;
@@ -2646,7 +2684,7 @@ typedef enum {
     HTT_STATS_PREAM_VHT,
     HTT_STATS_PREAM_HE,
     HTT_STATS_PREAM_EHT,
-    HTT_STATS_PREAM_RSVD1,
+    HTT_STATS_PREAM_UHR,
 
     HTT_STATS_PREAM_COUNT,
 } HTT_STATS_PREAM_TYPE;
@@ -5377,6 +5415,60 @@ typedef struct {
 typedef htt_stats_sched_txq_supercycle_trigger_tlv
     htt_sched_txq_supercycle_triggers_tlv_v;
 
+/* htt_tx_pdev_txq_stats_upload_t
+ * Enumerations for specifying which stats to upload in response to
+ * HTT_DBG_PDEV_TXQ_STATS.
+ */
+typedef enum {
+    /* upload all data TXQ stats */
+    HTT_UPLOAD_DATA_TXQ_STATS,
+    /* upload MGMT/TWT TXQ stats */
+    HTT_UPLOAD_MGMT_TWT_TXQ_STATS,
+} htt_tx_pdev_txq_stats_upload_t;
+
+typedef enum {
+    /* Sequence combine successful */
+    HTT_SCHED_COMBINED_SEQ_STATUS_SUCCESS = 0,
+
+    /* Seq combine abort due to no prev sequence */
+    HTT_SCHED_COMBINED_SEQ_STATUS_NO_ACTIVE_PREV_SEQ,
+
+    /* Seq combine abort due to back to back allow flag set */
+    HTT_SCHED_COMBINED_SEQ_STATUS_B2B_ALLOW_FLAG,
+
+    /* combining will be disabled if sounding sequence is to be combined */
+    HTT_SCHED_COMBINED_SEQ_STATUS_SOUNDING_SEQ_ABORT,
+
+    /* Seq combine abort due to seq not constructed */
+    HTT_SCHED_COMBINED_SEQ_STATUS_SEQ_NOT_CONSTRUCTED,
+
+    /* Seq combine abort and subring change */
+    HTT_SCHED_COMBINED_SEQ_STATUS_HW_PAUSED_SEQ_CONSRUCTED,
+
+    /* Seq combine abort and indicate TAC */
+    HTT_SCHED_COMBINED_SEQ_STATUS_HW_PAUSED_SEQ_NOT_CONSTRUCTED,
+
+    /* Seq combine abort and seq restart */
+    HTT_SCHED_COMBINED_SEQ_STATUS_HW_PAUSED_SEQ_POSTED,
+
+    HTT_SCHED_COMBINED_SEQ_STATUS_MAX
+} htt_sched_txq_combined_seq_status_tlv_enum;
+
+#define HTT_SCHED_TXQ_COMBINED_SEQ_STATE_TLV_SZ(_num_elems) (sizeof(A_UINT32) * (_num_elems))
+
+/* NOTE: Variable length TLV, use length spec to infer array size */
+typedef struct {
+    htt_tlv_hdr_t tlv_hdr;
+    /**
+     * combined_seq_state counts the number of occurrences of different
+     * reasons for aborting combining two different sequence in TAC
+     * during posting
+     *
+     * Indexed by htt_sched_txq_combined_seq_status_tlv_enum.
+     */
+    HTT_STATS_VAR_LEN_ARRAY1(A_UINT32, combined_seq_state);
+} htt_stats_sched_txq_combined_seq_state_tlv;
+
 typedef struct {
     htt_tlv_hdr_t tlv_hdr;
     union {
@@ -5596,6 +5688,7 @@ typedef struct {
         htt_stats_sched_txq_supercycle_trigger_tlv
             htt_sched_txq_sched_ineligibility_tlv_esched_supercycle_trigger_tlv;
         htt_stats_sched_txq_early_compl_tlv         early_compl_tlv;
+        htt_stats_sched_txq_combined_seq_state_tlv  combined_seq_state_tlv;
     } txq[1];
 } htt_stats_tx_sched_t;
 #endif
@@ -7254,6 +7347,17 @@ typedef struct {
 /* preserve old name alias for new name consistent with the tag name */
 typedef htt_stats_tx_pdev_ppdu_dur_tlv htt_tx_pdev_ppdu_dur_stats_tlv;
 
+typedef struct {
+    htt_tlv_hdr_t tlv_hdr;
+    /** tx_txop_dur_hist:
+     * Tx txop duration histogram, which holds the total txop used
+     * under histogram bins of interval 1ms
+     */
+     A_UINT32 tx_su_mdsb_txop_dur_hist[HTT_PDEV_STATS_TXOP_DUR_HIST_BINS];
+     A_UINT32 tx_ofdma_txop_dur_hist[HTT_PDEV_STATS_TXOP_DUR_HIST_BINS];
+     A_UINT32 tx_mimo_txop_dur_hist[HTT_PDEV_STATS_TXOP_DUR_HIST_BINS];
+     A_UINT32 combined_sched_cmd_txop_dur_hist[HTT_PDEV_STATS_TXOP_DUR_HIST_BINS];
+} htt_stats_tx_pdev_txop_dur_tlv;
 
 #define HTT_TX_PDEV_BN_RATE_STATS_MAC_ID_M 0x000000ff
 #define HTT_TX_PDEV_BN_RATE_STATS_MAC_ID_S 0
@@ -7301,6 +7405,8 @@ typedef struct {
     A_UINT32 tx_mcs_ext_3[HTT_TX_PDEV_STATS_NUM_EXTRA3_MCS_COUNTERS];
     A_UINT32 tx_gi_ext_3[HTT_TX_PDEV_STATS_NUM_GI_COUNTERS][HTT_TX_PDEV_STATS_NUM_EXTRA3_MCS_COUNTERS];
     A_UINT32 tx_stbc_ext_3[HTT_TX_PDEV_STATS_NUM_EXTRA3_MCS_COUNTERS];
+    /* Stats for UHR ELR */
+    A_UINT32 tx_11bn_su_elr;
 } htt_stats_tx_pdev_bn_rate_tlv;
 
 
@@ -7319,6 +7425,7 @@ typedef struct {
     htt_stats_tx_pdev_be_rate_stats_tlv rate_be_tlv;
     htt_stats_tx_pdev_sawf_rate_stats_tlv rate_sawf_tlv;
     htt_stats_tx_pdev_ppdu_dur_tlv tx_ppdu_dur_tlv;
+    htt_stats_tx_pdev_txop_dur_tlv tx_txop_dur_tlv;
 } htt_tx_pdev_rate_stats_t;
 #endif /* ATH_TARGET */
 
@@ -7572,6 +7679,7 @@ typedef struct {
 
     /* Stats for MCS 12/13 */
     A_UINT32 rx_mcs_ext[HTT_RX_PDEV_STATS_NUM_EXTRA_MCS_COUNTERS];
+    A_UINT32 rx_11bn_su_elr;
 /*
  * NOTE - this TLV is already large enough that it causes the HTT message
  * carrying it to be nearly at the message size limit that applies to
@@ -7724,6 +7832,8 @@ typedef struct {
 
 #define HTT_RX_UL_MAX_UPLINK_RSSI_TRACK 5
 
+#define HTT_STATS_MAX_NUM_TCP_IMPLICIT_TRIG_INTR 12
+
 typedef struct {
     htt_tlv_hdr_t tlv_hdr;
 
@@ -7787,6 +7897,20 @@ typedef struct {
      * response to basic trigger. Typically a data response is expected.
      */
     A_UINT32 ul_ofdma_basic_trigger_rx_qos_null_only;
+
+    /* tcp_aware_implicit_trig_hist_ms:
+     * Each histogram bin represents a 3 ms range:
+     * tcp_aware_implicit_trig_hist_ms[0] -> 0-3 ms,
+     * tcp_aware_implicit_trig_hist_ms[1] -> 3-6 ms,
+     * etc.
+     */
+    A_UINT32 tcp_aware_implicit_trig_hist_ms[HTT_STATS_MAX_NUM_TCP_IMPLICIT_TRIG_INTR];
+
+    A_UINT32 ulofdma_implicit_trig_tried;
+    A_UINT32 ulofdma_implicit_trig_qos_null;
+
+    /* Txop duration history from 0 to 12 ms with interval of 1000us */
+    A_UINT32 ul_ofdma_txop_dur_hist[HTT_PDEV_STATS_TXOP_DUR_HIST_BINS];
 } htt_stats_rx_pdev_ul_trig_stats_tlv;
 /* preserve old name alias for new name consistent with the tag name */
 typedef htt_stats_rx_pdev_ul_trig_stats_tlv htt_rx_pdev_ul_trigger_stats_tlv;
@@ -7922,6 +8046,11 @@ typedef struct {
     A_UINT32 bn_ul_ofdma_rx_dru_sbw[HTT_BN_UL_OFDMA_NUM_DRU_SBW_COUNT];
     /* UL OFDMA DRU size of data PPDU */
     A_UINT32 bn_rx_ulofdma_data_dru_size_ppdu[HTT_TX_PDEV_STATS_NUM_BN_DRU_SIZE_COUNTERS];
+
+    A_UINT32 be_ulofdma_implicit_trig_tried;
+    A_UINT32 be_ulofdma_implicit_trig_qos_null;
+    A_UINT32 bn_ulofdma_implicit_trig_tried;
+    A_UINT32 bn_ulofdma_implicit_trig_qos_null;
 } htt_stats_rx_pdev_be_bn_ul_trig_tlv;
 /* preserve old names as aliases */
 typedef htt_stats_rx_pdev_be_bn_ul_trig_tlv
@@ -8107,6 +8236,8 @@ typedef struct {
      * response to basic trigger. Typically a data response is expected.
      */
     A_UINT32 ul_mumimo_basic_trigger_rx_qos_null_only;
+    /* Txop duration history from 0 to 12 ms with interval of 1000us */
+    A_UINT32 ul_mimo_txop_dur_hist[HTT_PDEV_STATS_TXOP_DUR_HIST_BINS];
 } htt_stats_rx_pdev_ul_mumimo_trig_stats_tlv;
 /* preserve old name alias for new name consistent with the tag name */
 typedef htt_stats_rx_pdev_ul_mumimo_trig_stats_tlv
@@ -12348,6 +12479,8 @@ typedef struct {
      * tx_power_neg[9]: cnt of PPDUs with tx pwr < -9 dBm
      */
     A_UINT32 tx_power_neg[HTT_MAX_NEGATIVE_POWER_LEVEL];
+    /* Tx Power computed for TPC IE for Beacon and related frames, in dBm */
+    A_UINT32 tpc_ie_power;
 } htt_stats_phy_tpc_stats_tlv;
 /* preserve old name alias for new name consistent with the tag name */
 typedef htt_stats_phy_tpc_stats_tlv htt_phy_tpc_stats_tlv;
@@ -15814,6 +15947,741 @@ typedef struct {
     (((word) & 0x00000001) >> 0)
 #define HTT_STATS_RESET_HISTORY_IS_HOME_CHAN_SET(word, value) \
     ((word) |= (((value) << 0) & 0x00000001))
+
+
+/*===================== Start Regulatory stats ==================== { */
+
+typedef enum {
+    HTT_STATS_REGULATORY_SUBTYPE_REGDB = 0,
+    HTT_STATS_REGULATORY_SUBTYPE_6GHZ  = 1,
+    HTT_STATS_REGULATORY_SUBTYPE_MAX
+} htt_stats_regulatory_subtype_t;
+
+typedef struct {
+    htt_tlv_hdr_t   tlv_hdr;
+    union {
+        struct {
+            A_UINT32    major_version : 8,
+                        minor_version : 8,
+                        custom_version: 8,
+                        rsvd          : 8;
+        };
+        A_UINT32 regdb_version;
+    };
+    A_UINT32    country_code;
+    A_UINT32    alpha_code; /* [7:0]->alpha[0], [15:8]->alpha[1] and so on */
+    /* RegDomain and SuperDomain IDs are from Regdb */
+    A_UINT32    reg_domain_pair_id;
+    A_UINT32    super_domain_id;
+    A_UINT32    phymode_bitmap;     /* WMI_REGULATORY_PHYBITMAP */
+    A_UINT32    chan_priority_freq; /* in MHz */
+    A_UINT32    tpc_region;
+    A_UINT32    max_bw_2g;          /* in MHz */
+    A_UINT32    max_bw_5g;          /* in MHz */
+    A_UINT32    max_bw_6g;          /* in MHz */
+} htt_stats_regdb_ctry_tlv;
+
+#define HTT_STATS_GET_FIELD(mask,shift,word) (((word) & (mask)) >> (shift))
+#define HTT_STATS_SET_FIELD(mask,shift,word,value) \
+        (word) = (((word) & ~((mask))) | (((value) << (shift)) & (mask)))
+
+#define HTT_STATS_REGDB_CTRY_GET_MAJOR_VERSION(word) \
+    HTT_STATS_GET_FIELD(0xFF, 0, (word))
+#define HTT_STATS_REGDB_CTRY_SET_MAJOR_VERSION(word,value) \
+    HTT_STATS_SET_FIELD(0xFF, 0, (word), (value))
+
+#define HTT_STATS_REGDB_CTRY_GET_MINOR_VERSION(word) \
+    HTT_STATS_GET_FIELD(0xFF00, 8, (word))
+#define HTT_STATS_REGDB_CTRY_SET_MINOR_VERSION(word,value) \
+    HTT_STATS_SET_FIELD(0xFF00, 8, (word), (value))
+
+#define HTT_STATS_REGDB_CTRY_GET_CUSTOM_VERSION(word) \
+    HTT_STATS_GET_FIELD(0xFF0000, 16, (word))
+#define HTT_STATS_REGDB_CTRY_SET_CUSTOM_VERSION(word,value) \
+    HTT_STATS_SET_FIELD(0xFF0000, 16, (word), (value))
+
+#define HTT_STATS_REGDB_CTRY_GET_ALPHA_CODE_CHAR(word, idx) \
+    HTT_STATS_GET_FIELD((0xFF << (8*(idx))), (8*(idx)), (word))
+#define HTT_STATS_REGDB_CTRY_SET_ALPHA_CODE_CHAR(word, idx, value) \
+    HTT_STATS_SET_FIELD((0xFF << (8*(idx))), (8*(idx)), (word), (value))
+
+typedef struct {
+    union {
+        struct {
+            A_UINT32 start_freq : 16, /* in MHz */
+                     end_freq   : 16; /* in MHz */
+        };
+        A_UINT32 freq_info;
+    };
+    union {
+        struct {
+            A_UINT32 max_bw     : 16, /* in MHz */
+                     reg_power  : 8,  /* in dBm */
+                     ant_gain   : 8;  /* in dB */
+        };
+        A_UINT32 bw_pwr_info;
+    };
+    union {
+        struct {
+            A_UINT32 flags      : 16, /* enum WMI_REGULATORY_FLAGS */
+                     ctl_region : 8,  /* enum RegdbCtl */
+                     rsvd       : 8;
+        };
+        A_UINT32 flag_info;
+    };
+    union {
+        struct {
+            A_UINT32 is_psd     : 1,
+                     rsvd1      : 15,
+                     psd_power  : 16; /* dBm / MHz */
+        };
+        A_UINT32 psd_power_info;
+    };
+} htt_stats_regdb_reg_rule_t;
+
+#define HTT_STATS_REGDB_REG_RULE_GET_START_FREQ(word) \
+    HTT_STATS_GET_FIELD(0xFFFF, 0, (word))
+#define HTT_STATS_REGDB_REG_RULE_SET_START_FREQ(word, value) \
+    HTT_STATS_SET_FIELD(0xFFFF, 0, (word), (value))
+
+#define HTT_STATS_REGDB_REG_RULE_GET_END_FREQ(word) \
+    HTT_STATS_GET_FIELD(0xFFFF0000, 16, (word))
+#define HTT_STATS_REGDB_REG_RULE_SET_END_FREQ(word, value) \
+    HTT_STATS_SET_FIELD(0xFFFF0000, 16, (word), (value))
+
+#define HTT_STATS_REGDB_REG_RULE_GET_MAX_BW(word) \
+    HTT_STATS_GET_FIELD(0xFFFF, 0, (word))
+#define HTT_STATS_REGDB_REG_RULE_SET_MAX_BW(word, value) \
+    HTT_STATS_SET_FIELD(0xFFFF, 0, (word), (value))
+
+#define HTT_STATS_REGDB_REG_RULE_GET_REG_POWER(word) \
+    HTT_STATS_GET_FIELD(0xFF0000, 16, (word))
+#define HTT_STATS_REGDB_REG_RULE_SET_REG_POWER(word, value) \
+    HTT_STATS_SET_FIELD(0xFF0000, 16, (word), (value))
+
+#define HTT_STATS_REGDB_REG_RULE_GET_ANT_GAIN(word) \
+    HTT_STATS_GET_FIELD(0xFF000000, 24, (word))
+#define HTT_STATS_REGDB_REG_RULE_SET_ANT_GAIN(word, value) \
+    HTT_STATS_SET_FIELD(0xFF000000, 24, (word), (value))
+
+#define HTT_STATS_REGDB_REG_RULE_GET_FLAGS(word) \
+    HTT_STATS_GET_FIELD(0xFFFF, 0, (word))
+#define HTT_STATS_REGDB_REG_RULE_SET_FLAGS(word, value) \
+    HTT_STATS_SET_FIELD(0xFFFF, 0, (word), (value))
+
+#define HTT_STATS_REGDB_REG_RULE_GET_CTL_REGION(word) \
+    HTT_STATS_GET_FIELD(0xFF0000, 16, (word))
+#define HTT_STATS_REGDB_REG_RULE_SET_CTL_REGION(word, value) \
+    HTT_STATS_SET_FIELD(0xFF0000, 16, (word), (value))
+
+#define HTT_STATS_REGDB_REG_RULE_GET_IS_PSD(word) \
+    HTT_STATS_GET_FIELD(0x1, 0, (word))
+#define HTT_STATS_REGDB_REG_RULE_SET_IS_PSD(word, value) \
+    HTT_STATS_SET_FIELD(0x1, 0, (word), (value))
+
+#define HTT_STATS_REGDB_REG_RULE_GET_PSD_POWER(word) \
+    HTT_STATS_GET_FIELD(0xFFFF0000, 16, (word))
+#define HTT_STATS_REGDB_REG_RULE_SET_PSD_POWER(word, value) \
+    HTT_STATS_SET_FIELD(0xFFFF0000, 16, (word), (value))
+
+typedef enum {
+    HTT_STATS_REGULATORY_REG_DMN_2G             = 0,
+    HTT_STATS_REGULATORY_REG_DMN_5G             = 1,
+    /* 2 is unused to allow octal grouping for 6G */
+    HTT_STATS_REGULATORY_REG_DMN_6G_AP_LPI      = 3,
+    HTT_STATS_REGULATORY_REG_DMN_6G_AP_SP       = 4,
+    HTT_STATS_REGULATORY_REG_DMN_6G_AP_VLP      = 5,
+    HTT_STATS_REGULATORY_REG_DMN_6G_CL1_LPI     = 6,
+    HTT_STATS_REGULATORY_REG_DMN_6G_CL1_SP      = 7,
+    HTT_STATS_REGULATORY_REG_DMN_6G_CL1_VLP     = 8,
+    HTT_STATS_REGULATORY_REG_DMN_6G_CL2_LPI     = 9,
+    HTT_STATS_REGULATORY_REG_DMN_6G_CL2_SP      = 10,
+    HTT_STATS_REGULATORY_REG_DMN_6G_CL2_VLP     = 11,
+} htt_stats_regulatory_rd_type;
+
+#define HTT_STATS_REGULATORY_REG_DMN_6G_AP(power_mode) \
+    (HTT_STATS_REGULATORY_REG_DMN_6G_AP_LPI + (power_mode))
+#define HTT_STATS_REGULATORY_REG_DMN_6G_CL(cl,power_mode) \
+    (HTT_STATS_REGULATORY_REG_DMN_6G_CL1_LPI +(cl)*3 + (power_mode))
+
+typedef struct {
+    htt_tlv_hdr_t tlv_hdr;
+    A_UINT32      rd_type; /* enum htt_stats_regulatory_rd_type */
+    union {
+        struct {
+            A_UINT32 ctl_region : 8, /* enum RegdbCtl */
+                     cca_region : 8, /* enum CCA_REGION_MAP */
+                     dfs_region : 8, /* enum WMI_REG_DFS_REGION */
+                     rsvd       : 8;
+        };
+        A_UINT32 ctl_cca_dfs;
+    };
+    A_UINT32 rd_code; /* from regdb.bin */
+    /*
+     * Due to variable length array at end, this struture cannot be extended
+     * further. Hence use this reserved for any future parameters.
+     */
+    A_UINT32 reserved;
+    union {
+        struct {
+            A_UINT32 num_rules : 16, /* number of elements in 'rules' array */
+                     rule_size : 16; /* size of single 'rule' in bytes */
+        };
+        A_UINT32 rule_num_and_size;
+    };
+    htt_stats_regdb_reg_rule_t rules[1];
+} htt_stats_regdb_regdomain_tlv;
+
+#define HTT_STATS_REGDB_REGDOMAIN_GET_CTL_REGION(word) \
+    HTT_STATS_GET_FIELD(0xFF, 0, (word))
+#define HTT_STATS_REGDB_REGDOMAIN_SET_CTL_REGION(word,value) \
+    HTT_STATS_SET_FIELD(0xFF, 0, (word), (value))
+
+#define HTT_STATS_REGDB_REGDOMAIN_GET_CCA_REGION(word) \
+    HTT_STATS_GET_FIELD(0xFF00, 8, (word))
+#define HTT_STATS_REGDB_REGDOMAIN_SET_CCA_REGION(word,value) \
+    HTT_STATS_SET_FIELD(0xFF00, 8, (word), (value))
+
+#define HTT_STATS_REGDB_REGDOMAIN_GET_DFS_REGION(word) \
+    HTT_STATS_GET_FIELD(0xFF0000, 16, (word))
+#define HTT_STATS_REGDB_REGDOMAIN_SET_DFS_REGION(word,value) \
+    HTT_STATS_SET_FIELD(0xFF0000, 16, (word), (value))
+
+#define HTT_STATS_REGDB_REGDOMAIN_GET_NUM_RULES(word) \
+    HTT_STATS_GET_FIELD(0xFFFF, 0, (word))
+#define HTT_STATS_REGDB_REGDOMAIN_SET_NUM_RULES(word,value) \
+    HTT_STATS_SET_FIELD(0xFFFF, 0, (word), (value))
+
+#define HTT_STATS_REGDB_REGDOMAIN_GET_RULE_SIZE(word) \
+    HTT_STATS_GET_FIELD(0xFFFF0000, 16, (word))
+#define HTT_STATS_REGDB_REGDOMAIN_SET_RULE_SIZE(word,value) \
+    HTT_STATS_SET_FIELD(0xFFFF0000, 16, (word), (value))
+
+typedef struct {
+    htt_tlv_hdr_t tlv_hdr;
+    union {
+        struct {
+            A_UINT32 afc_local_rsvd : 8,
+                     /* enum WMI_AFC_FEATURE_6G_DEPLOYMENT_TYPE */
+                     deployment_type: 8,
+                     /* Bit 0 : LPI, Bit 1 : SP, Bit 2 : VLP, others: rsvd */
+                     power_mode_mask: 8,
+                     reserved       : 8;
+        };
+        A_UINT32 afc_ini_params; /* AFC_INI_CONFIG */
+    };
+    A_UINT32 tx_allowed_reason_code;
+    union {
+        struct {
+            A_UINT32 set_tpc_count      : 16,
+                     set_tpc_pass_count : 16;
+        };
+        A_UINT32 set_tpc_counters;
+    };
+    union {
+        struct {
+            A_UINT32
+                /* enum WMI_6GHZ_REG_PWRMODE_TYPE */
+                current_power_mode              : 4,
+                /* enum WMI_6GHZ_REG_PWRMODE_TYPE */
+                last_best_power_mode            : 4,
+                is_current_mode_best_power_mode : 1,
+                rsvd1                           : 7,
+                best_power_mode_count           : 16;
+        };
+        A_UINT32 power_mode_stats;
+    };
+} htt_stats_reg_6g_tlv;
+
+#define HTT_STATS_REG_6G_GET_AFC_LOCAL_RSVD(word) \
+    HTT_STATS_GET_FIELD(0xFF, 0, (word))
+#define HTT_STATS_REG_6G_SET_AFC_LOCAL_RSVD(word,value) \
+    HTT_STATS_SET_FIELD(0xFF, 0, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_DEPLOYMENT_TYPE(word) \
+    HTT_STATS_GET_FIELD(0xFF00, 8, (word))
+#define HTT_STATS_REG_6G_SET_DEPLOYMENT_TYPE(word,value) \
+    HTT_STATS_SET_FIELD(0xFF00, 8, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_POWER_MODE_MASK(word) \
+    HTT_STATS_GET_FIELD(0xFF0000, 16, (word))
+#define HTT_STATS_REG_6G_SET_POWER_MODE_MASK(word,value) \
+    HTT_STATS_SET_FIELD(0xFF0000, 16, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_SET_TPC_COUNT(word) \
+    HTT_STATS_GET_FIELD(0xFFFF, 0, (word))
+#define HTT_STATS_REG_6G_SET_SET_TPC_COUNT(word,value) \
+    HTT_STATS_SET_FIELD(0xFFFF, 0, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_SET_TPC_PASS_COUNT(word) \
+    HTT_STATS_GET_FIELD(0xFFFF0000, 16, (word))
+#define HTT_STATS_REG_6G_SET_SET_TPC_PASS_COUNT(word,value) \
+    HTT_STATS_SET_FIELD(0xFFFF0000, 16, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_CURRENT_POWER_MODE(word) \
+    HTT_STATS_GET_FIELD(0xF, 0, (word))
+#define HTT_STATS_REG_6G_SET_CURRENT_POWER_MODE(word,value) \
+    HTT_STATS_SET_FIELD(0xF, 0, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_LAST_BEST_POWER_MODE(word) \
+    HTT_STATS_GET_FIELD(0xF0, 4, (word))
+#define HTT_STATS_REG_6G_SET_LAST_BEST_POWER_MODE(word,value) \
+    HTT_STATS_SET_FIELD(0xF0, 4, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_IS_CURRENT_POWER_MODE_BEST(word) \
+    HTT_STATS_GET_FIELD(0x100, 8, (word))
+#define HTT_STATS_REG_6G_SET_IS_CURRENT_POWER_MODE_BEST(word,value) \
+    HTT_STATS_SET_FIELD(0x100, 8, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_BEST_POWER_MODE_COUNT(word) \
+    HTT_STATS_GET_FIELD(0xFFFF0000, 16, (word))
+#define HTT_STATS_REG_6G_SET_BEST_POWER_MODE_COUNT(word,value) \
+    HTT_STATS_SET_FIELD(0xFFFF0000, 16, (word), (value))
+#define HTT_STATS_REG_POWER_INFO_6G_MAX_SUBBANDS 16
+
+typedef struct {
+    union {
+        struct {
+            A_UINT32 freq  : 16, /* in MHz */
+                     power : 16; /* in dBm */
+        };
+        A_UINT32 freq_power_pair;
+    };
+    /*
+     * NOTE: no new fields can be added to this struct
+     * due to backwards-compatibility constraints.
+     */
+} htt_stats_reg_freq_power_pair_t;
+
+#define HTT_STATS_REG_FREQ_POWER_PAIR_GET_FREQ_VALUE(word) \
+    HTT_STATS_GET_FIELD(0xFFFF, 0, (word))
+#define HTT_STATS_REG_FREQ_POWER_PAIR_SET_FREQ_VALUE(word,value) \
+    HTT_STATS_SET_FIELD(0xFFFF, 0, (word), (value))
+
+#define HTT_STATS_REG_FREQ_POWER_PAIR_GET_POWER_VALUE(word) \
+    HTT_STATS_GET_FIELD(0xFFFF0000, 16, (word))
+#define HTT_STATS_REG_FREQ_POWER_PAIR_SET_POWER_VALUE(word,value) \
+    HTT_STATS_SET_FIELD(0xFFFF0000, 16, (word), (value))
+
+typedef struct {
+    htt_tlv_hdr_t tlv_hdr;
+    A_UINT32 index;
+    union {
+        A_UINT32 power_info_word;
+        struct {
+            A_UINT32 power_type_6ghz : 8, /* enum WMI_6GHZ_REG_PWRMODE_TYPE */
+                     eirp_power : 8,      /* in dBm */
+                     is_psd_power : 1,
+                     both_psd_eirp_support : 1,
+                     rsvd :14;
+        };
+    };
+    union {
+        A_UINT32 num_levels_word;
+        struct {
+            A_UINT32 num_power_levels : 8,
+                     num_psd_levels : 8,
+                     num_eirp_levels : 8,
+                     unused : 8;
+        };
+    };
+    A_UINT32 puncture_bitmap;
+    htt_stats_reg_freq_power_pair_t
+        tx_power_freq_pair[HTT_STATS_REG_POWER_INFO_6G_MAX_SUBBANDS];
+    htt_stats_reg_freq_power_pair_t
+        psd_power_freq_pair[HTT_STATS_REG_POWER_INFO_6G_MAX_SUBBANDS];
+    htt_stats_reg_freq_power_pair_t
+        eirp_power_freq_pair[HTT_STATS_REG_POWER_INFO_6G_MAX_SUBBANDS];
+} htt_stats_reg_6g_ch_power_info_tlv;
+
+#define HTT_STATS_REG_6G_GET_POWER_TYPE(word) \
+    HTT_STATS_GET_FIELD(0xFF, 0, (word))
+#define HTT_STATS_REG_6G_SET_POWER_TYPE(word,value) \
+    HTT_STATS_SET_FIELD(0xFF, 0, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_EIRP_POWER(word) \
+    HTT_STATS_GET_FIELD(0xFF00, 8, (word))
+#define HTT_STATS_REG_6G_SET_EIRP_POWER(word,value) \
+    HTT_STATS_SET_FIELD(0xFF00, 8, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_IS_PSD(word) \
+    HTT_STATS_GET_FIELD(0x10000, 16, (word))
+#define HTT_STATS_REG_6G_SET_IS_PSD(word,value) \
+    HTT_STATS_SET_FIELD(0x10000, 16, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_BOTH_PSD_EIRP_SUPPORT(word) \
+    HTT_STATS_GET_FIELD(0x20000, 17, (word))
+#define HTT_STATS_REG_6G_SET_BOTH_PSD_EIRP_SUPPORT(word,value) \
+    HTT_STATS_SET_FIELD(0x20000, 17, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_NUM_POWER_LEVELS(word) \
+    HTT_STATS_GET_FIELD(0xFF, 0, (word))
+#define HTT_STATS_REG_6G_SET_NUM_POWER_LEVELS(word,value) \
+    HTT_STATS_SET_FIELD(0xFF, 0, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_NUM_PSD_LEVELS(word) \
+    HTT_STATS_GET_FIELD(0xFF00, 8, (word))
+#define HTT_STATS_REG_6G_SET_NUM_PSD_LEVELS(word,value) \
+    HTT_STATS_SET_FIELD(0xFF00, 8, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_NUM_EIRP_LEVELS(word) \
+    HTT_STATS_GET_FIELD(0xFF0000, 16, (word))
+#define HTT_STATS_REG_6G_SET_NUM_EIRP_LEVELS(word,value) \
+    HTT_STATS_SET_FIELD(0xFF0000, 16, (word), (value))
+
+#define HTT_STATS_REG_OOBE_MAX_BW 5
+typedef struct {
+    htt_tlv_hdr_t tlv_hdr;
+    A_INT32 oobe_psd[HTT_STATS_REG_OOBE_MAX_BW]; /* dBm / MHz */
+    union {
+        struct {
+            A_INT32 oobe_limit_offset : 16,  /* in MHz */
+                    oobe_limit_psd    : 16;  /* in dBm / MHz */
+        };
+        A_UINT32 offset_mask_pair;
+    } oobe_limit[HTT_STATS_REG_OOBE_MAX_BW];
+} htt_stats_reg_6g_oobe_tlv;
+
+#define HTT_STATS_REG_6G_GET_OOBE_LIMIT_OFFSET(word) \
+    HTT_STATS_GET_FIELD(0xFFFF, 0, (word))
+#define HTT_STATS_REG_6G_SET_OOBE_LIMIT_OFFSET(word,value) \
+    HTT_STATS_SET_FIELD(0xFFFF, 0, (word), (value))
+
+#define HTT_STATS_REG_6G_GET_OOBE_LIMIT_PSD(word) \
+    HTT_STATS_GET_FIELD(0xFFFF0000, 16, (word))
+#define HTT_STATS_REG_6G_SET_OOBE_LIMIT_PSD(word,value) \
+    HTT_STATS_SET_FIELD(0xFFFF0000, 16, (word), (value))
+
+/*======================= End Regulatory stats ==================== } */
+
+/*
+ * Self response frame types. Aligning with
+ * WHAL_RESP_FRAMES (WHAL_MAX_RESP_FRAMES).
+ */
+typedef enum {
+    HTT_RESP_FRAME_TYPE_ACK_CTS_CCK_11L_MBPS = 0,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_CCK_5_5L_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_CCK_2L_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_CCK_1L_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_CCK_11S_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_CCK_5_5S_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_CCK_2S_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_OFDM_6_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_OFDM_9_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_OFDM_12_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_OFDM_18_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_OFDM_24_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_OFDM_36_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_OFDM_48_MBPS,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_OFDM_54_MBPS,
+    HTT_RESP_FRAME_TYPE_CBF_11AC,
+    HTT_RESP_FRAME_TYPE_CBF_11AX,
+    HTT_RESP_FRAME_TYPE_CBF_11BE,
+    HTT_RESP_FRAME_TYPE_CBF_11AX_EXT,
+    HTT_RESP_FRAME_TYPE_ACK_CTS_11AX_EXT_DCM,
+    HTT_RESP_FRAME_TYPE_RTT_11N_MCS0,
+    HTT_RESP_FRAME_TYPE_RTT_11N_MCS1,
+    HTT_RESP_FRAME_TYPE_RTT_11N_MCS3,
+    HTT_RESP_FRAME_TYPE_RTT_11AC_MCS0,
+    HTT_RESP_FRAME_TYPE_RTT_11AC_MCS1,
+    HTT_RESP_FRAME_TYPE_RTT_11AC_MCS3,
+    HTT_RESP_FRAME_TYPE_RTT_11A_6_MBPS,
+    HTT_RESP_FRAME_TYPE_RTT_11A_12_MBPS,
+    HTT_RESP_FRAME_TYPE_RTT_11A_24_MBPS,
+    HTT_RESP_FRAME_TYPE_RTT_11AX_MCS0,
+    HTT_RESP_FRAME_TYPE_RTT_11AX_MCS1,
+    HTT_RESP_FRAME_TYPE_RTT_11AX_MCS3,
+    HTT_RESP_FRAME_TYPE_AX_BE_EXT_DEF,
+    HTT_RESP_FRAME_TYPE_11BE_MCS14_MCS15,
+    HTT_RESP_FRAME_TYPE_MAX
+} HTT_RESP_FRAME_TYPES;
+
+/*
+ * This structure stores the essential fields from WHAL_RESP_FRAME_PARAMS
+ * that are accessed in the WHAL SELFGEN RESP FRAME STATS.
+ */
+typedef struct {
+    union {
+        A_UINT32 type_rate_chainmask;
+        struct {
+            A_UINT32
+                /* pkt_type:
+                 * 0 = CCK, 1 = OFDM, 2 = HT,
+                 * 3 = VHT, 4 = HE,   5 = EHT,
+                 */
+                pkt_type       : 4,  /* 0-3 */
+                nss            : 3,  /* 4-6:   Number of spatial streams */
+                rate_mcs       : 4,  /* 7-10:  Rate/MCS value */
+                /* bandwith:
+                 * 0 = 20 MHz, 1 = 40 MHz, 2 = 80 MHz, 3 = 160 MHz, 4 = 320 MHz
+                 */
+                bandwidth      : 3,  /* 11-13 */
+                chain_mask     : 8,  /* 14-21: Primary chain mask */
+                alt_chain_mask : 8,  /* 22-29: Alternate chain mask */
+                reserved       : 2;  /* 30-31: Reserved for future use */
+        };
+    };
+
+    union {
+        A_UINT32 tx_pwr_alt;
+        struct {
+            A_UINT32
+                tx_pwr       : 8,  /* 0-7:   Primary TX power (dBm) */
+                tx_pwr_1     : 8,  /* 8-15:  Secondary TX power (dBm) */
+                alt_tx_pwr   : 8,  /* 16-23: Alternate TX power (dBm) */
+                alt_tx_pwr_1 : 8;  /* 24-31: Alternate secondary TX pwr (dBm) */
+        };
+    };
+/*
+ * NOTE: due to backwards-compatibility constraints,
+ * this struct cannot be expanded.
+ */
+} HTT_STATS_WHAL_SELFGEN_RESP_FRAME_ENTRY;
+
+/* Mask and shift definitions for type_rate_chainmask fields */
+#define HTT_STATS_WHAL_SELFGEN_PKT_TYPE_M           0x0000000F
+#define HTT_STATS_WHAL_SELFGEN_PKT_TYPE_S           0
+#define HTT_STATS_WHAL_SELFGEN_NSS_M                0x00000070
+#define HTT_STATS_WHAL_SELFGEN_NSS_S                4
+#define HTT_STATS_WHAL_SELFGEN_RATE_MCS_M           0x00000780
+#define HTT_STATS_WHAL_SELFGEN_RATE_MCS_S           7
+#define HTT_STATS_WHAL_SELFGEN_BANDWIDTH_M          0x00003800
+#define HTT_STATS_WHAL_SELFGEN_BANDWIDTH_S          11
+#define HTT_STATS_WHAL_SELFGEN_CHAIN_MASK_M         0x003FC000
+#define HTT_STATS_WHAL_SELFGEN_CHAIN_MASK_S         14
+#define HTT_STATS_WHAL_SELFGEN_ALT_CHAIN_MASK_M     0x3FC00000
+#define HTT_STATS_WHAL_SELFGEN_ALT_CHAIN_MASK_S     22
+
+#define HTT_STATS_WHAL_SELFGEN_PKT_TYPE_GET(_var) \
+    (((_var) & HTT_STATS_WHAL_SELFGEN_PKT_TYPE_M) >> \
+     HTT_STATS_WHAL_SELFGEN_PKT_TYPE_S)
+#define HTT_STATS_WHAL_SELFGEN_PKT_TYPE_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_PKT_TYPE, _val); \
+        ((_var) |= ((_val) << HTT_STATS_WHAL_SELFGEN_PKT_TYPE_S)); \
+    } while (0)
+
+#define HTT_STATS_WHAL_SELFGEN_NSS_GET(_var) \
+    (((_var) & HTT_STATS_WHAL_SELFGEN_NSS_M) >> \
+     HTT_STATS_WHAL_SELFGEN_NSS_S)
+#define HTT_STATS_WHAL_SELFGEN_NSS_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_NSS, _val); \
+        ((_var) |= ((_val) << HTT_STATS_WHAL_SELFGEN_NSS_S)); \
+    } while (0)
+
+#define HTT_STATS_WHAL_SELFGEN_RATE_MCS_GET(_var) \
+    (((_var) & HTT_STATS_WHAL_SELFGEN_RATE_MCS_M) >> \
+     HTT_STATS_WHAL_SELFGEN_RATE_MCS_S)
+#define HTT_STATS_WHAL_SELFGEN_RATE_MCS_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_RATE_MCS, _val); \
+        ((_var) |= ((_val) << HTT_STATS_WHAL_SELFGEN_RATE_MCS_S)); \
+    } while (0)
+
+#define HTT_STATS_WHAL_SELFGEN_BANDWIDTH_GET(_var) \
+    (((_var) & HTT_STATS_WHAL_SELFGEN_BANDWIDTH_M) >> \
+     HTT_STATS_WHAL_SELFGEN_BANDWIDTH_S)
+#define HTT_STATS_WHAL_SELFGEN_BANDWIDTH_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_BANDWIDTH, _val); \
+        ((_var) |= ((_val) << HTT_STATS_WHAL_SELFGEN_BANDWIDTH_S)); \
+    } while (0)
+
+#define HTT_STATS_WHAL_SELFGEN_CHAIN_MASK_GET(_var) \
+    (((_var) & HTT_STATS_WHAL_SELFGEN_CHAIN_MASK_M) >> \
+     HTT_STATS_WHAL_SELFGEN_CHAIN_MASK_S)
+#define HTT_STATS_WHAL_SELFGEN_CHAIN_MASK_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_CHAIN_MASK, _val); \
+        ((_var) |= ((_val) << HTT_STATS_WHAL_SELFGEN_CHAIN_MASK_S)); \
+    } while (0)
+
+#define HTT_STATS_WHAL_SELFGEN_ALT_CHAIN_MASK_GET(_var) \
+    (((_var) & HTT_STATS_WHAL_SELFGEN_ALT_CHAIN_MASK_M) >> \
+     HTT_STATS_WHAL_SELFGEN_ALT_CHAIN_MASK_S)
+#define HTT_STATS_WHAL_SELFGEN_ALT_CHAIN_MASK_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_ALT_CHAIN_MASK, _val); \
+        ((_var) |= ((_val) << HTT_STATS_WHAL_SELFGEN_ALT_CHAIN_MASK_S)); \
+    } while (0)
+
+/* Mask and shift definitions for tx_pwr_alt fields */
+#define HTT_STATS_WHAL_SELFGEN_TX_PWR_M             0x000000FF
+#define HTT_STATS_WHAL_SELFGEN_TX_PWR_S             0
+#define HTT_STATS_WHAL_SELFGEN_TX_PWR_1_M           0x0000FF00
+#define HTT_STATS_WHAL_SELFGEN_TX_PWR_1_S           8
+#define HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_M         0x00FF0000
+#define HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_S         16
+#define HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_1_M       0xFF000000
+#define HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_1_S       24
+
+#define HTT_STATS_WHAL_SELFGEN_TX_PWR_GET(_var) \
+    (((_var) & HTT_STATS_WHAL_SELFGEN_TX_PWR_M) >> \
+     HTT_STATS_WHAL_SELFGEN_TX_PWR_S)
+#define HTT_STATS_WHAL_SELFGEN_TX_PWR_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_TX_PWR, _val); \
+        ((_var) |= ((_val) << HTT_STATS_WHAL_SELFGEN_TX_PWR_S)); \
+    } while (0)
+
+#define HTT_STATS_WHAL_SELFGEN_TX_PWR_1_GET(_var) \
+    (((_var) & HTT_STATS_WHAL_SELFGEN_TX_PWR_1_M) >> \
+     HTT_STATS_WHAL_SELFGEN_TX_PWR_1_S)
+#define HTT_STATS_WHAL_SELFGEN_TX_PWR_1_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_TX_PWR_1, _val); \
+        ((_var) |= ((_val) << HTT_STATS_WHAL_SELFGEN_TX_PWR_1_S)); \
+    } while (0)
+
+#define HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_GET(_var) \
+    (((_var) & HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_M) >> \
+     HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_S)
+#define HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR, _val); \
+        ((_var) |= ((_val) << HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_S)); \
+    } while (0)
+
+#define HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_1_GET(_var) \
+    (((_var) & HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_1_M) >> \
+     HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_1_S)
+#define HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_1_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_1, _val); \
+        ((_var) |= ((_val) << HTT_STATS_WHAL_SELFGEN_ALT_TX_PWR_1_S)); \
+    } while (0)
+
+/**
+ * HTT_STATS_WHAL_SELFGEN_CHANNEL_CONTEXT - Channel context information
+ *
+ * This structure stores common channel context information that is
+ * NOT per frame.
+ * It contains channel frequency, flags, and PHY mode information that applies
+ * to all self-generated response frames.
+ */
+typedef struct {
+    union {
+        A_UINT32 channel_info;
+        struct {
+            A_UINT32
+                mhz   : 16, /* 0-15:  Channel frequency in MHz */
+                /* flags:
+                 * Channel flags, with a FW-internal definition of flag values.
+                 * This fields is intended only for debugging, since the
+                 * definitions of the flag values are not provided.
+                 */
+                flags : 16; /* 16-31 */
+        };
+    };
+    A_UINT32 phy_mode; /* PHY mode (WLAN_PHY_MODE: 11a/11g/11ax/11be etc.) */
+/*
+ * NOTE: due to backwards-compatibility constraints,
+ * this struct cannot be expanded.
+ */
+} HTT_STATS_WHAL_SELFGEN_CHANNEL_CONTEXT;
+
+#define HTT_STATS_WHAL_SELFGEN_CHANNEL_MHZ_M        0x0000FFFF
+#define HTT_STATS_WHAL_SELFGEN_CHANNEL_MHZ_S        0
+#define HTT_STATS_WHAL_SELFGEN_CHANNEL_FLAGS_M      0xFFFF0000
+#define HTT_STATS_WHAL_SELFGEN_CHANNEL_FLAGS_S      16
+
+#define HTT_STATS_WHAL_SELFGEN_CHANNEL_MHZ_GET(_var) \
+    (((_var).channel_context.channel_info & \
+      HTT_STATS_WHAL_SELFGEN_CHANNEL_MHZ_M) >> \
+     HTT_STATS_WHAL_SELFGEN_CHANNEL_MHZ_S)
+#define HTT_STATS_WHAL_SELFGEN_CHANNEL_MHZ_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_CHANNEL_MHZ, _val); \
+        ((_var).channel_context.channel_info |= \
+         ((_val) << HTT_STATS_WHAL_SELFGEN_CHANNEL_MHZ_S)); \
+    } while (0)
+
+#define HTT_STATS_WHAL_SELFGEN_CHANNEL_FLAGS_GET(_var) \
+    (((_var).channel_context.channel_info & \
+      HTT_STATS_WHAL_SELFGEN_CHANNEL_FLAGS_M) >> \
+     HTT_STATS_WHAL_SELFGEN_CHANNEL_FLAGS_S)
+#define HTT_STATS_WHAL_SELFGEN_CHANNEL_FLAGS_SET(_var, _val) \
+    do { \
+        HTT_CHECK_SET_VAL(HTT_STATS_WHAL_SELFGEN_CHANNEL_FLAGS, _val); \
+        ((_var).channel_context.channel_info |= \
+         ((_val) << HTT_STATS_WHAL_SELFGEN_CHANNEL_FLAGS_S)); \
+    } while (0)
+
+/*
+ * Statistics for self-generated response frames Rate, Pkt type, Chainmask.
+ * Has context that was captured when it was programmed.
+ */
+typedef struct {
+    htt_tlv_hdr_t tlv_hdr;
+    /* Common channel context - NOT per frame */
+    HTT_STATS_WHAL_SELFGEN_CHANNEL_CONTEXT channel_context;
+    /* Array indexed by WHAL_RESP_FRAMES enum values */
+    HTT_STATS_WHAL_SELFGEN_RESP_FRAME_ENTRY frame_data[HTT_RESP_FRAME_TYPE_MAX];
+} htt_stats_tx_selfgen_resp_frame_stats_tlv;
+
+
+#define HTT_STATS_NUM_DPD_CAL_TABLE 12
+
+typedef struct {
+    htt_tlv_hdr_t tlv_hdr;
+    A_UINT32 pdev_id;
+    A_UINT32 dpd_cal_start_time; /* ms units */
+    A_UINT32 dpd_cal_end_time; /* ms units */
+    A_UINT32 total_tx_pass_cnt;
+    A_UINT32 total_tx_fail_cnt;
+    /* dpd_trigger_reason:
+     * The definition of trigger reasons is internal to the
+     * target FW, hence, this field is opaque to the host and cannot be
+     * interpreted; this field is intended only for manual debugging.
+     */
+    A_UINT32 dpd_trigger_reason;
+    /* dpd_training_temp: units = Celsius degrees */
+    A_INT32  dpd_training_temp[HTT_STATS_MAX_CHAINS][HTT_STATS_NUM_DPD_CAL_TABLE];
+    A_INT32  cal_start_temp; /* Celsius degrees */
+    A_INT32  cal_end_temp; /* Celsius degrees */
+    A_UINT32 cal_channel; /* MHz */
+    A_UINT32 cal_phy_mode; /* WLAN_PHY_MODE */
+    A_UINT32 cal_chan_flags; /* HTT_STATS_CHANNEL_FLAGS */
+    A_UINT32 mem_dpd_post_proc_trigger_cnt;
+    A_UINT32 mem_dpd_post_proc_complete_cnt;
+    /* sch_cmd_result_per_chain:
+     * The definition of scheduler command results is internal to the
+     * target FW, hence, this field is opaque to the host and cannot be
+     * interpreted; this field is intended only for manual debugging.
+     */
+    A_UINT32 sch_cmd_result_per_chain[HTT_STATS_MAX_CHAINS][HTT_STATS_NUM_DPD_CAL_TABLE];
+    /* tx_status_per_chain: 0 = success, 1 = abort, 2 = error */
+    A_UINT32 tx_status_per_chain[HTT_STATS_MAX_CHAINS][HTT_STATS_NUM_DPD_CAL_TABLE];
+    /* dpd_cal_state:
+     * The definition of cal states is internal to the
+     * target FW, hence, this field is opaque to the host and cannot be
+     * interpreted; this field is intended only for manual debugging.
+     */
+    A_UINT32 dpd_cal_state;
+    A_UINT32 dpd_cal_status; /* 1 = success, 0 = failure */
+    /* dpd_fail_reason:
+     * The definition of DPD cal failure reasons is internal to the
+     * target FW, hence, this field is opaque to the host and cannot be
+     * interpreted; this field is intended only for manual debugging.
+     */
+    A_UINT32 dpd_fail_reason;
+} htt_stats_dpd_halphy_tlv;
+
+typedef struct {
+    htt_tlv_hdr_t tlv_hdr;
+    A_UINT32 dpd_rx_gain[HTT_STATS_MAX_CHAINS][HTT_STATS_NUM_DPD_CAL_TABLE];
+    A_UINT32 tpc_gain_idx[HTT_STATS_MAX_CHAINS][HTT_STATS_NUM_DPD_CAL_TABLE];
+    A_UINT32 tpc_glut[HTT_STATS_MAX_CHAINS][HTT_STATS_NUM_DPD_CAL_TABLE];
+} htt_stats_dpd_hw_cal_params_tlv;
+
+typedef struct {
+    htt_tlv_hdr_t tlv_hdr;
+    /* Signal Quality */
+    A_UINT32 sq_value[HTT_STATS_MAX_CHAINS][HTT_STATS_NUM_DPD_CAL_TABLE];
+    A_UINT32 sq_idx[HTT_STATS_MAX_CHAINS][HTT_STATS_NUM_DPD_CAL_TABLE];
+    A_INT32  nmse_chain[HTT_STATS_MAX_CHAINS][HTT_STATS_NUM_DPD_CAL_TABLE];
+} htt_stats_dpd_hw_cal_results_tlv;
 
 
 #endif /* __HTT_STATS_H__ */
