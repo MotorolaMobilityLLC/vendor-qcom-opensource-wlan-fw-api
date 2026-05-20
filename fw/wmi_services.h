@@ -788,11 +788,9 @@ typedef  enum  {
     WMI_SERVICE_TDLS_STATS_SUPPORT = 502,
     WMI_SERVICE_L3_HEADER_PADDING_ENABLE = 503,
 
-    /*
-     * Indicates FW supports only known action ids and discards
-     * saving any unknown action ids
-     */
-    WMI_SERVICE_SUPPORT_KNOWN_ACTION_IDS = 504,
+    /* Indicates FW supports Extended OUI Action IDs */
+    WMI_SERVICE_SUPPORTED_EXT_OUI_ACTION_IDS = 504,
+
     /*
      * Indicates FW supports cloud based control for whitelist or blacklist
      * AP configuration
@@ -805,6 +803,23 @@ typedef  enum  {
     WMI_SERVICE_PASSTHRU_VDEV_AMPDU_RA_SUPPORT = 506,
     /* FW supports CalDB transmission over WMI */
     WMI_SERVICE_CALDB_OVER_WMI = 507,
+    /* Indicates FW Supports RTT Proximity Detection (USD ranging) */
+    WMI_SERVICE_RTT_PD = 508,
+    /* Indicates FW support for Channel Hopping Status Report*/
+    WMI_SERVICE_VDEV_CHAN_HOP_STATUS_REPORT = 509,
+    /* Indicates FW support for Predictive roaming */
+    WMI_SERVICE_ROAMING_PREDICTIVE = 510,
+
+    /* Services related to MAPC / C-TDMA (802.11bn) */
+    WMI_SERVICE_CO_AP_CTDMA_SUPPORT = 511,
+    WMI_SERVICE_UHR_CO_AP_CTDMA_TB_PPDU_SUPPORT = 512,
+    WMI_SERVICE_UHR_CO_AP_CTDMA_TXOP_RETURN_SUPPORT = 513,
+
+    /*
+     * Indicates FW supports cloud based control for Uplink Tx Beamformer
+     * AP configuration
+     */
+    WMI_SERVICE_SUPPORT_UL_TX_BEAMFORMER_AP_CONFIG = 514,
 
 
     WMI_MAX_EXT2_SERVICE
